@@ -1,0 +1,895 @@
+/* Local GLB stream. A script envelope also works on file:// in a projection room. */
+(()=>{
+'use strict'
+const T=window.THREE;if(!T)return;
+const {V}=ModelKit;
+const catalog=new Map(),pending=new Map(),compressed=new Map(),jobs=new Map(),depot=new Map(),failed=new Map(),queue=[];
+let running=0;const now=()=>performance.now();
+// Round the shoulders of the cutout. The street no longer needs a large
+// circular hole around a stationary visitor to accommodate a moving bicycle.
+const reveal=`
+float avatarEdge(vec3 lateral){
+ float h=dot(lateral,normalize(vec3(bayEye.z,0.,-bayEye.x)));
+ float v=abs(lateral.y)*1.206218;
+ return length(vec2(h,max(0.,v-.91)))-bayWidth;
+}`;
+const common={bayWidth:{value:.88},bayTime:{value:0},bayWind:{value:0},bayEye:{value:V(.476,.56,.68)},bayFocus:{value:V(0,-20,0)},bayGust:{value:V(0,0,0)}};
+function receive(id,data){compressed.set(id,data)}
+async function decompress(bytes){
+ if(typeof DecompressionStream!=='undefined'){
+  try{return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())}catch{}
+ }
+ await Bay.load('assets/lib/fflate.js');return fflate.gunzipSync(bytes)
+}
+function readPayload(bin){
+ const view=new DataView(bin.buffer,bin.byteOffset,bin.byteLength);
+ if(view.getUint32(0,true)!==0x46546c67||view.getUint32(8,true)!==bin.byteLength)throw Error('GLB 文件有误');
+ const n=view.getUint32(12,true),doc=JSON.parse(new TextDecoder().decode(bin.subarray(20,20+n))),start=n+28;
+ const node=doc.nodes[0];
+ const [v,i]=doc.bufferViews.map(b=>{
+  const e=b.extensions.EXT_meshopt_compression,bytes=new Uint8Array(b.byteLength);
+  MeshoptDecoder.decodeGltfBuffer(bytes,e.count,e.byteStride,bin.subarray(start+e.byteOffset,start+e.byteOffset+e.byteLength),e.mode);return bytes
+ });
+ const vertexCount=v.length/16;
+ const src=new Int16Array(v.buffer),pos=new Float32Array(vertexCount*3),offset=node.translation,scale=node.scale;
+ for(let k=0;k<vertexCount;k++){
+  pos[k*3]=offset[0]+src[k*8]*scale[0]/32767;
+  pos[k*3+1]=offset[1]+src[k*8+1]*scale[1]/32767;
+  pos[k*3+2]=offset[2]+src[k*8+2]*scale[2]/32767
+ }
+ const index=doc.accessors[5].componentType===5125?new Uint32Array(i.buffer):new Uint16Array(i.buffer)
+ return {v,index,pos,node,vertexCount}
+}
+function unwrapPayload({v,index,pos,node,vertexCount,volume,rooms}){
+ const g=new T.BufferGeometry();
+ const unsigned=new T.InterleavedBuffer(v,16),signed=new T.InterleavedBuffer(new Int8Array(v.buffer),16);
+ g.setAttribute('position',new T.BufferAttribute(pos,3));
+ g.setAttribute('finish',new T.InterleavedBufferAttribute(unsigned,2,6,false));
+ g.setAttribute('normal',new T.InterleavedBufferAttribute(signed,3,8,true));
+ g.setAttribute('bayTint',new T.InterleavedBufferAttribute(unsigned,3,12,true));
+ g.setAttribute('occlusion',new T.InterleavedBufferAttribute(unsigned,1,11,true));
+ g.setIndex(new T.BufferAttribute(index,1))
+ if(rooms)g.setAttribute('ycPane',new T.BufferAttribute(rooms,2,true))
+ g.boundingBox=new T.Box3(V(...node.extras.bounds[0]),V(...node.extras.bounds[1]));
+ g.boundingSphere=g.boundingBox.getBoundingSphere(new T.Sphere());
+ if(volume){
+  const [l,y,z,r,h,d,cx,cy,cz,radius]=volume
+  g.boundingBox.min.set(l,y,z);g.boundingBox.max.set(r,h,d)
+  g.boundingSphere.center.set(cx,cy,cz);g.boundingSphere.radius=radius
+ }
+ g.userData.boundary=node.extras.bounds;
+ return {geometry:g,signs:node.extras.signs,bounds:node.extras.bounds,key:node.name,vertices:vertexCount}
+}
+function unpack(bin){return unwrapPayload(readPayload(bin))}
+// Same quantisation as the GLB attributes. Adjacent faces often reuse
+// the same signed normal; the two storey scales use separate cache keys.
+function shapePayload(payload,b){
+ const {v,pos,node,vertexCount}=payload
+ const [sx,sz,total,k,h]=b.fit,low=k?h/k:b.h/total,hi=k?(b.h-h)/(total-k):low
+ const height=y=>y<=k?y*low:h+(y-k)*hi
+ const signed=new Int8Array(v.buffer,v.byteOffset,v.byteLength)
+ const keys=new Uint32Array(8192),cache=new Int8Array(keys.length*3)
+ let L=Infinity,Y=Infinity,Z=Infinity,R=-Infinity,H=-Infinity,D=-Infinity
+ for(let i=0;i<vertexCount;i++){
+  const j=i*3,t=i*16+8,y=pos[j+1]
+  pos[j]*=sx;pos[j+1]=height(y);pos[j+2]*=sz
+  L=Math.min(L,pos[j]);R=Math.max(R,pos[j]);Y=Math.min(Y,pos[j+1]);H=Math.max(H,pos[j+1]);Z=Math.min(Z,pos[j+2]);D=Math.max(D,pos[j+2])
+  const key=1+v[t]+(v[t+1]<<8)+(v[t+2]<<16)+(y<=k?0:16777216),slot=Math.imul(key,2654435761)>>>19,c=slot*3
+  if(keys[slot]!==key){
+   const x=Math.max(-1,signed[t]/127)/sx,ny=Math.max(-1,signed[t+1]/127)/(y<=k?low:hi),z=Math.max(-1,signed[t+2]/127)/sz,d=Math.hypot(x,ny,z)||1
+   keys[slot]=key;cache[c]=Math.round(x/d*127);cache[c+1]=Math.round(ny/d*127);cache[c+2]=Math.round(z/d*127)
+  }
+  signed[t]=cache[c];signed[t+1]=cache[c+1];signed[t+2]=cache[c+2]
+ }
+ for(const sign of node.extras.signs){
+  const y=sign.p[1]
+  sign.p=[sign.p[0]*sx,height(y),sign.p[2]*sz];sign.w*=sx;sign.h*=y<=k?low:hi
+ }
+ for(const v of node.extras.bounds){v[0]*=sx;v[1]=height(v[1]);v[2]*=sz}
+ const x=(L+R)*.5,y=(Y+H)*.5,z=(Z+D)*.5
+ let radius2=0
+ for(let j=0;j<pos.length;j+=3){
+  const dx=x-pos[j],dy=y-pos[j+1],dz=z-pos[j+2]
+  radius2=Math.max(radius2,dx*dx+dy*dy+dz*dz)
+ }
+ payload.volume=[L,Y,Z,R,H,D,x,y,z,Math.sqrt(radius2)]
+}
+
+// Offline meshoptimizer 0.24 decoder, including its MIT notice. No importScripts or external requests.
+const localDecoder="// This file is part of meshoptimizer library and is distributed under the terms of MIT License.\n// Copyright (C) 2016-2025, by Arseny Kapoulkine (arseny.kapoulkine@gmail.com)\nvar MeshoptDecoder = (function () {\n\t'use strict';\n\t// Built with clang version 19.1.5-wasi-sdk\n\t// Built from meshoptimizer 0.24\n\tvar wasm_base =\n\t\t'b9H79Tebbbe8Fv9Gbb9Gvuuuuueu9Giuuub9Geueu9Giuuueuikqbeeedddillviebeoweuec:W:Odkr;leDo9TW9T9VV95dbH9F9F939H79T9F9J9H229F9Jt9VV7bb8A9TW79O9V9Wt9F9KW9J9V9KW9wWVtW949c919M9MWVbeY9TW79O9V9Wt9F9KW9J9V9KW69U9KW949c919M9MWVbdE9TW79O9V9Wt9F9KW9J9V9KW69U9KW949tWG91W9U9JWbiL9TW79O9V9Wt9F9KW9J9V9KWS9P2tWV9p9JtblK9TW79O9V9Wt9F9KW9J9V9KWS9P2tWV9r919HtbvL9TW79O9V9Wt9F9KW9J9V9KWS9P2tWVT949Wbol79IV9Rbrq:S86qdbk;jYi5ud9:du8Jjjjjbcj;kb9Rgv8Kjjjjbc9:hodnalTmbcuhoaiRbbgrc;WeGc:Ge9hmbarcsGgwce0mbc9:hoalcufadcd4cbawEgDadfgrcKcaawEgqaraq0Egk6mbaicefhxcj;abad9Uc;WFbGcjdadca0EhmaialfgPar9Rgoadfhsavaoadz1jjjbgzceVhHcbhOdndninaeaO9nmeaPax9RaD6mdamaeaO9RaOamfgoae6EgAcsfglc9WGhCabaOad2fhXaAcethQaxaDfhiaOaeaoaeao6E9RhLalcl4cifcd4hKazcj;cbfaAfhYcbh8AazcjdfhEaHh3incbhodnawTmbaxa8Acd4fRbbhokaocFeGh5cbh8Eazcj;cbfhqinaih8Fdndndndna5a8Ecet4ciGgoc9:fPdebdkaPa8F9RaA6mrazcj;cbfa8EaA2fa8FaAz1jjjb8Aa8FaAfhixdkazcj;cbfa8EaA2fcbaAz:jjjjb8Aa8FhixekaPa8F9RaK6mva8FaKfhidnaCTmbaPai9RcK6mbaocdtc:q1jjbfcj1jjbawEhaczhrcbhlinargoc9Wfghaqfhrdndndndndndnaaa8Fahco4fRbbalcoG4ciGcdtfydbPDbedvivvvlvkar9cb83bbarcwf9cb83bbxlkarcbaiRbdai8Xbb9c:c:qj:bw9:9c:q;c1:I1e:d9c:b:c:e1z9:gg9cjjjjjz:dg8J9qE86bbaqaofgrcGfag9c8F1:NghcKtc8F91aicdfa8J9c8N1:Nfg8KRbbG86bbarcVfcba8KahcjeGcr4fghRbbag9cjjjjjl:dg8J9qE86bbarc7fcbaha8J9c8L1:NfghRbbag9cjjjjjd:dg8J9qE86bbarctfcbaha8J9c8K1:NfghRbbag9cjjjjje:dg8J9qE86bbarc91fcbaha8J9c8J1:NfghRbbag9cjjjj;ab:dg8J9qE86bbarc4fcbaha8J9cg1:NfghRbbag9cjjjja:dg8J9qE86bbarc93fcbaha8J9ch1:NfghRbbag9cjjjjz:dgg9qE86bbarc94fcbahag9ca1:NfghRbbai8Xbe9c:c:qj:bw9:9c:q;c1:I1e:d9c:b:c:e1z9:gg9cjjjjjz:dg8J9qE86bbarc95fag9c8F1:NgicKtc8F91aha8J9c8N1:NfghRbbG86bbarc96fcbahaicjeGcr4fgiRbbag9cjjjjjl:dg8J9qE86bbarc97fcbaia8J9c8L1:NfgiRbbag9cjjjjjd:dg8J9qE86bbarc98fcbaia8J9c8K1:NfgiRbbag9cjjjjje:dg8J9qE86bbarc99fcbaia8J9c8J1:NfgiRbbag9cjjjj;ab:dg8J9qE86bbarc9:fcbaia8J9cg1:NfgiRbbag9cjjjja:dg8J9qE86bbarcufcbaia8J9ch1:NfgiRbbag9cjjjjz:dgg9qE86bbaiag9ca1:NfhixikaraiRblaiRbbghco4g8Ka8KciSg8KE86bbaqaofgrcGfaiclfa8Kfg8KRbbahcl4ciGg8La8LciSg8LE86bbarcVfa8Ka8Lfg8KRbbahcd4ciGg8La8LciSg8LE86bbarc7fa8Ka8Lfg8KRbbahciGghahciSghE86bbarctfa8Kahfg8KRbbaiRbeghco4g8La8LciSg8LE86bbarc91fa8Ka8Lfg8KRbbahcl4ciGg8La8LciSg8LE86bbarc4fa8Ka8Lfg8KRbbahcd4ciGg8La8LciSg8LE86bbarc93fa8Ka8Lfg8KRbbahciGghahciSghE86bbarc94fa8Kahfg8KRbbaiRbdghco4g8La8LciSg8LE86bbarc95fa8Ka8Lfg8KRbbahcl4ciGg8La8LciSg8LE86bbarc96fa8Ka8Lfg8KRbbahcd4ciGg8La8LciSg8LE86bbarc97fa8Ka8Lfg8KRbbahciGghahciSghE86bbarc98fa8KahfghRbbaiRbigico4g8Ka8KciSg8KE86bbarc99faha8KfghRbbaicl4ciGg8Ka8KciSg8KE86bbarc9:faha8KfghRbbaicd4ciGg8Ka8KciSg8KE86bbarcufaha8KfgrRbbaiciGgiaiciSgiE86bbaraifhixdkaraiRbwaiRbbghcl4g8Ka8KcsSg8KE86bbaqaofgrcGfaicwfa8Kfg8KRbbahcsGghahcsSghE86bbarcVfa8KahfghRbbaiRbeg8Kcl4g8La8LcsSg8LE86bbarc7faha8LfghRbba8KcsGg8Ka8KcsSg8KE86bbarctfaha8KfghRbbaiRbdg8Kcl4g8La8LcsSg8LE86bbarc91faha8LfghRbba8KcsGg8Ka8KcsSg8KE86bbarc4faha8KfghRbbaiRbig8Kcl4g8La8LcsSg8LE86bbarc93faha8LfghRbba8KcsGg8Ka8KcsSg8KE86bbarc94faha8KfghRbbaiRblg8Kcl4g8La8LcsSg8LE86bbarc95faha8LfghRbba8KcsGg8Ka8KcsSg8KE86bbarc96faha8KfghRbbaiRbvg8Kcl4g8La8LcsSg8LE86bbarc97faha8LfghRbba8KcsGg8Ka8KcsSg8KE86bbarc98faha8KfghRbbaiRbog8Kcl4g8La8LcsSg8LE86bbarc99faha8LfghRbba8KcsGg8Ka8KcsSg8KE86bbarc9:faha8KfghRbbaiRbrgicl4g8Ka8KcsSg8KE86bbarcufaha8KfgrRbbaicsGgiaicsSgiE86bbaraifhixekarai8Pbb83bbarcwfaicwf8Pbb83bbaiczfhikdnaoaC9pmbalcdfhlaoczfhraPai9RcL0mekkaoaC6moaimexokaCmva8FTmvkaqaAfhqa8Ecefg8Ecl9hmbkdndndndnawTmbasa8Acd4fRbbgociGPlbedrbkaATmdaza8Afh8Fazcj;cbfhhcbh8EaEhaina8FRbbhraahocbhlinaoahalfRbbgqce4cbaqceG9R7arfgr86bbaoadfhoaAalcefgl9hmbkaacefhaa8Fcefh8FahaAfhha8Ecefg8Ecl9hmbxikkaATmeaza8Afhaazcj;cbfhhcbhoceh8EaYh8FinaEaofhlaa8Vbbhrcbhoinala8FaofRbbcwtahaofRbbgqVc;:FiGce4cbaqceG9R7arfgr87bbaladfhlaLaocefgofmbka8FaQfh8FcdhoaacdfhaahaQfhha8EceGhlcbh8EalmbxdkkaATmbcbaocl49Rh8Eaza8AfRbbhqcwhoa3hlinalRbbaotaqVhqalcefhlaocwfgoca9hmbkcbhhaEh8FaYhainazcj;cbfahfRbbhrcwhoaahlinalRbbaotarVhralaAfhlaocwfgoca9hmbkara8E93aq7hqcbhoa8Fhlinalaqao486bbalcefhlaocwfgoca9hmbka8Fadfh8FaacefhaahcefghaA9hmbkkaEclfhEa3clfh3a8Aclfg8Aad6mbkaXazcjdfaAad2z1jjjb8AazazcjdfaAcufad2fadz1jjjb8AaAaOfhOaihxaimbkc9:hoxdkcbc99aPax9RakSEhoxekc9:hokavcj;kbf8Kjjjjbaok:XseHu8Jjjjjbc;ae9Rgv8Kjjjjbc9:hodnaeci9UgrcHfal0mbcuhoaiRbbgwc;WeGc;Ge9hmbawcsGgDce0mbavc;abfcFecjez:jjjjb8AavcUf9cu83ibavc8Wf9cu83ibavcyf9cu83ibavcaf9cu83ibavcKf9cu83ibavczf9cu83ibav9cu83iwav9cu83ibaialfc9WfhqaicefgwarfhldnaeTmbcmcsaDceSEhkcbhxcbhmcbhrcbhicbhoindnalaq9nmbc9:hoxikdndnawRbbgDc;Ve0mbavc;abfaoaDcu7gPcl4fcsGcitfgsydlhzasydbhHdndnaDcsGgsak9pmbavaiaPfcsGcdtfydbaxasEhDaxasTgOfhxxekdndnascsSmbcehOasc987asamffcefhDxekalcefhDal8SbbgscFeGhPdndnascu9mmbaDhlxekalcvfhlaPcFbGhPcrhsdninaD8SbbgOcFbGastaPVhPaOcu9kmeaDcefhDascrfgsc8J9hmbxdkkaDcefhlkcehOaPce4cbaPceG9R7amfhDkaDhmkavc;abfaocitfgsaDBdbasazBdlavaicdtfaDBdbavc;abfaocefcsGcitfgsaHBdbasaDBdlaocdfhoaOaifhidnadcd9hmbabarcetfgsaH87ebasclfaD87ebascdfaz87ebxdkabarcdtfgsaHBdbascwfaDBdbasclfazBdbxekdnaDcpe0mbaxcefgOavaiaqaDcsGfRbbgscl49RcsGcdtfydbascz6gPEhDavaias9RcsGcdtfydbaOaPfgzascsGgOEhsaOThOdndnadcd9hmbabarcetfgHax87ebaHclfas87ebaHcdfaD87ebxekabarcdtfgHaxBdbaHcwfasBdbaHclfaDBdbkavaicdtfaxBdbavc;abfaocitfgHaDBdbaHaxBdlavaicefgicsGcdtfaDBdbavc;abfaocefcsGcitfgHasBdbaHaDBdlavaiaPfgicsGcdtfasBdbavc;abfaocdfcsGcitfgDaxBdbaDasBdlaocifhoaiaOfhiazaOfhxxekaxcbalRbbgHEgAaDc;:eSgDfhzaHcsGhCaHcl4hXdndnaHcs0mbazcefhOxekazhOavaiaX9RcsGcdtfydbhzkdndnaCmbaOcefhxxekaOhxavaiaH9RcsGcdtfydbhOkdndnaDTmbalcefhDxekalcdfhDal8SbegPcFeGhsdnaPcu9kmbalcofhAascFbGhscrhldninaD8SbbgPcFbGaltasVhsaPcu9kmeaDcefhDalcrfglc8J9hmbkaAhDxekaDcefhDkasce4cbasceG9R7amfgmhAkdndnaXcsSmbaDhsxekaDcefhsaD8SbbglcFeGhPdnalcu9kmbaDcvfhzaPcFbGhPcrhldninas8SbbgDcFbGaltaPVhPaDcu9kmeascefhsalcrfglc8J9hmbkazhsxekascefhskaPce4cbaPceG9R7amfgmhzkdndnaCcsSmbashlxekascefhlas8SbbgDcFeGhPdnaDcu9kmbascvfhOaPcFbGhPcrhDdninal8SbbgscFbGaDtaPVhPascu9kmealcefhlaDcrfgDc8J9hmbkaOhlxekalcefhlkaPce4cbaPceG9R7amfgmhOkdndnadcd9hmbabarcetfgDaA87ebaDclfaO87ebaDcdfaz87ebxekabarcdtfgDaABdbaDcwfaOBdbaDclfazBdbkavc;abfaocitfgDazBdbaDaABdlavaicdtfaABdbavc;abfaocefcsGcitfgDaOBdbaDazBdlavaicefgicsGcdtfazBdbavc;abfaocdfcsGcitfgDaABdbaDaOBdlavaiaHcz6aXcsSVfgicsGcdtfaOBdbaiaCTaCcsSVfhiaocifhokawcefhwaocsGhoaicsGhiarcifgrae6mbkkcbc99alaqSEhokavc;aef8Kjjjjbaok:clevu8Jjjjjbcz9Rhvdnaecvfal9nmbc9:skdnaiRbbc;:eGc;qeSmbcuskav9cb83iwaicefhoaialfc98fhrdnaeTmbdnadcdSmbcbhwindnaoar6mbc9:skaocefhlao8SbbgicFeGhddndnaicu9mmbalhoxekaocvfhoadcFbGhdcrhidninal8SbbgDcFbGaitadVhdaDcu9kmealcefhlaicrfgic8J9hmbxdkkalcefhokabawcdtfadc8Etc8F91adcd47avcwfadceGcdtVglydbfgiBdbalaiBdbawcefgwae9hmbxdkkcbhwindnaoar6mbc9:skaocefhlao8SbbgicFeGhddndnaicu9mmbalhoxekaocvfhoadcFbGhdcrhidninal8SbbgDcFbGaitadVhdaDcu9kmealcefhlaicrfgic8J9hmbxdkkalcefhokabawcetfadc8Etc8F91adcd47avcwfadceGcdtVglydbfgi87ebalaiBdbawcefgwae9hmbkkcbc99aoarSEk:Lvoeue99dud99eud99dndnadcl9hmbaeTmeindndnabcdfgd8Sbb:Yab8Sbbgi:Ygl:l:tabcefgv8Sbbgo:Ygr:l:tgwJbb;:9cawawNJbbbbawawJbbbb9GgDEgq:mgkaqaicb9iEalMgwawNakaqaocb9iEarMgqaqNMM:r:vglNJbbbZJbbb:;aDEMgr:lJbbb9p9DTmbar:Ohixekcjjjj94hikadai86bbdndnaqalNJbbbZJbbb:;aqJbbbb9GEMgq:lJbbb9p9DTmbaq:Ohdxekcjjjj94hdkavad86bbdndnawalNJbbbZJbbb:;awJbbbb9GEMgw:lJbbb9p9DTmbaw:Ohdxekcjjjj94hdkabad86bbabclfhbaecufgembxdkkaeTmbindndnabclfgd8Ueb:Yab8Uebgi:Ygl:l:tabcdfgv8Uebgo:Ygr:l:tgwJb;:FSawawNJbbbbawawJbbbb9GgDEgq:mgkaqaicb9iEalMgwawNakaqaocb9iEarMgqaqNMM:r:vglNJbbbZJbbb:;aDEMgr:lJbbb9p9DTmbar:Ohixekcjjjj94hikadai87ebdndnaqalNJbbbZJbbb:;aqJbbbb9GEMgq:lJbbb9p9DTmbaq:Ohdxekcjjjj94hdkavad87ebdndnawalNJbbbZJbbb:;awJbbbb9GEMgw:lJbbb9p9DTmbaw:Ohdxekcjjjj94hdkabad87ebabcwfhbaecufgembkkk;oiliui99iue99dnaeTmbcbhiabhlindndnJ;Zl81Zalcof8UebgvciV:Y:vgoal8Ueb:YNgrJb;:FSNJbbbZJbbb:;arJbbbb9GEMgw:lJbbb9p9DTmbaw:OhDxekcjjjj94hDkalclf8Uebhqalcdf8UebhkabaiavcefciGfcetfaD87ebdndnaoak:YNgwJb;:FSNJbbbZJbbb:;awJbbbb9GEMgx:lJbbb9p9DTmbax:OhDxekcjjjj94hDkabaiavciGfgkcd7cetfaD87ebdndnaoaq:YNgoJb;:FSNJbbbZJbbb:;aoJbbbb9GEMgx:lJbbb9p9DTmbax:OhDxekcjjjj94hDkabaiavcufciGfcetfaD87ebdndnJbbjZararN:tawawN:taoaoN:tgrJbbbbarJbbbb9GE:rJb;:FSNJbbbZMgr:lJbbb9p9DTmbar:Ohvxekcjjjj94hvkabakcetfav87ebalcwfhlaiclfhiaecufgembkkk9mbdnadcd4ae2gdTmbinababydbgecwtcw91:Yaece91cjjj98Gcjjj;8if::NUdbabclfhbadcufgdmbkkk9teiucbcbyd:K1jjbgeabcifc98GfgbBd:K1jjbdndnabZbcztgd9nmbcuhiabad9RcFFifcz4nbcuSmekaehikaik;teeeudndnaeabVciGTmbabhixekdndnadcz9pmbabhixekabhiinaiaeydbBdbaiaeydlBdlaiaeydwBdwaiaeydxBdxaeczfheaiczfhiadc9Wfgdcs0mbkkadcl6mbinaiaeydbBdbaeclfheaiclfhiadc98fgdci0mbkkdnadTmbinaiaeRbb86bbaicefhiaecefheadcufgdmbkkabk:3eedudndnabciGTmbabhixekaecFeGc:b:c:ew2hldndnadcz9pmbabhixekabhiinaialBdxaialBdwaialBdlaialBdbaiczfhiadc9Wfgdcs0mbkkadcl6mbinaialBdbaiclfhiadc98fgdci0mbkkdnadTmbinaiae86bbaicefhiadcufgdmbkkabkk81dbcjwk8Kbbbbdbbblbbbwbbbbbbbebbbdbbblbbbwbbbbc:Kwkl8WNbb'; // embed! base\n\tvar wasm_simd =\n\t\t'b9H79TebbbeKl9Gbb9Gvuuuuueu9Giuuub9Geueuikqbbebeedddilve9Weeeviebeoweuec:q:6dkr;leDo9TW9T9VV95dbH9F9F939H79T9F9J9H229F9Jt9VV7bb8A9TW79O9V9Wt9F9KW9J9V9KW9wWVtW949c919M9MWVbdY9TW79O9V9Wt9F9KW9J9V9KW69U9KW949c919M9MWVblE9TW79O9V9Wt9F9KW9J9V9KW69U9KW949tWG91W9U9JWbvL9TW79O9V9Wt9F9KW9J9V9KWS9P2tWV9p9JtboK9TW79O9V9Wt9F9KW9J9V9KWS9P2tWV9r919HtbrL9TW79O9V9Wt9F9KW9J9V9KWS9P2tWVT949Wbwl79IV9RbDq;G9Mqlbzik9:evu8Jjjjjbcz9Rhbcbheincbhdcbhiinabcwfadfaicjuaead4ceGglE86bbaialfhiadcefgdcw9hmbkaec:q:yjjbfai86bbaecitc:q1jjbfab8Piw83ibaecefgecjd9hmbkk:183lYud97dur978Jjjjjbcj;kb9Rgv8Kjjjjbc9:hodnalTmbcuhoaiRbbgrc;WeGc:Ge9hmbarcsGgwce0mbc9:hoalcufadcd4cbawEgDadfgrcKcaawEgqaraq0Egk6mbaicefhxavaialfgmar9Rgoad;8qbbcj;abad9Uc;WFbGcjdadca0EhPdndndnadTmbaoadfhscbhzinaeaz9nmdamax9RaD6miabazad2fhHaxaDfhOaPaeaz9RazaPfae6EgAcsfgocl4cifcd4hCavcj;cbfaoc9WGgXcetfhQavcj;cbfaXci2fhLavcj;cbfaXfhKcbhYaoc;ab6h8AincbhodnawTmbaxaYcd4fRbbhokaocFeGhEcbh3avcj;cbfh5indndndndnaEa3cet4ciGgoc9:fPdebdkamaO9RaX6mwavcj;cbfa3aX2faOaX;8qbbaOaAfhOxdkavcj;cbfa3aX2fcbaX;8kbxekamaO9RaC6moaoclVcbawEhraOaCfhocbhidna8Ambamao9Rc;Gb6mbcbhlina5alfhidndndndndndnaOalco4fRbbgqciGarfPDbedibledibkaipxbbbbbbbbbbbbbbbbpklbxlkaiaopbblaopbbbg8Eclp:mea8EpmbzeHdOiAlCvXoQrLg8Ecdp:mea8EpmbzeHdOiAlCvXoQrLpxiiiiiiiiiiiiiiiip9og8Fpxiiiiiiiiiiiiiiiip8Jg8Ep5b9cjF;8;4;W;G;ab9:9cU1:Ngacitc:q1jjbfpbibaac:q:yjjbfRbbgapsa8Ep5e9cjF;8;4;W;G;ab9:9cU1:Nghcitc:q1jjbfpbibp9UpmbedilvorzHOACXQLpPa8Fa8Ep9spklbaaaoclffahc:q:yjjbfRbbfhoxikaiaopbbwaopbbbg8Eclp:mea8EpmbzeHdOiAlCvXoQrLpxssssssssssssssssp9og8Fpxssssssssssssssssp8Jg8Ep5b9cjF;8;4;W;G;ab9:9cU1:Ngacitc:q1jjbfpbibaac:q:yjjbfRbbgapsa8Ep5e9cjF;8;4;W;G;ab9:9cU1:Nghcitc:q1jjbfpbibp9UpmbedilvorzHOACXQLpPa8Fa8Ep9spklbaaaocwffahc:q:yjjbfRbbfhoxdkaiaopbbbpklbaoczfhoxekaiaopbbdaoRbbgacitc:q1jjbfpbibaac:q:yjjbfRbbgapsaoRbeghcitc:q1jjbfpbibp9UpmbedilvorzHOACXQLpPpklbaaaocdffahc:q:yjjbfRbbfhokdndndndndndnaqcd4ciGarfPDbedibledibkaiczfpxbbbbbbbbbbbbbbbbpklbxlkaiczfaopbblaopbbbg8Eclp:mea8EpmbzeHdOiAlCvXoQrLg8Ecdp:mea8EpmbzeHdOiAlCvXoQrLpxiiiiiiiiiiiiiiiip9og8Fpxiiiiiiiiiiiiiiiip8Jg8Ep5b9cjF;8;4;W;G;ab9:9cU1:Ngacitc:q1jjbfpbibaac:q:yjjbfRbbgapsa8Ep5e9cjF;8;4;W;G;ab9:9cU1:Nghcitc:q1jjbfpbibp9UpmbedilvorzHOACXQLpPa8Fa8Ep9spklbaaaoclffahc:q:yjjbfRbbfhoxikaiczfaopbbwaopbbbg8Eclp:mea8EpmbzeHdOiAlCvXoQrLpxssssssssssssssssp9og8Fpxssssssssssssssssp8Jg8Ep5b9cjF;8;4;W;G;ab9:9cU1:Ngacitc:q1jjbfpbibaac:q:yjjbfRbbgapsa8Ep5e9cjF;8;4;W;G;ab9:9cU1:Nghcitc:q1jjbfpbibp9UpmbedilvorzHOACXQLpPa8Fa8Ep9spklbaaaocwffahc:q:yjjbfRbbfhoxdkaiczfaopbbbpklbaoczfhoxekaiczfaopbbdaoRbbgacitc:q1jjbfpbibaac:q:yjjbfRbbgapsaoRbeghcitc:q1jjbfpbibp9UpmbedilvorzHOACXQLpPpklbaaaocdffahc:q:yjjbfRbbfhokdndndndndndnaqcl4ciGarfPDbedibledibkaicafpxbbbbbbbbbbbbbbbbpklbxlkaicafaopbblaopbbbg8Eclp:mea8EpmbzeHdOiAlCvXoQrLg8Ecdp:mea8EpmbzeHdOiAlCvXoQrLpxiiiiiiiiiiiiiiiip9og8Fpxiiiiiiiiiiiiiiiip8Jg8Ep5b9cjF;8;4;W;G;ab9:9cU1:Ngacitc:q1jjbfpbibaac:q:yjjbfRbbgapsa8Ep5e9cjF;8;4;W;G;ab9:9cU1:Nghcitc:q1jjbfpbibp9UpmbedilvorzHOACXQLpPa8Fa8Ep9spklbaaaoclffahc:q:yjjbfRbbfhoxikaicafaopbbwaopbbbg8Eclp:mea8EpmbzeHdOiAlCvXoQrLpxssssssssssssssssp9og8Fpxssssssssssssssssp8Jg8Ep5b9cjF;8;4;W;G;ab9:9cU1:Ngacitc:q1jjbfpbibaac:q:yjjbfRbbgapsa8Ep5e9cjF;8;4;W;G;ab9:9cU1:Nghcitc:q1jjbfpbibp9UpmbedilvorzHOACXQLpPa8Fa8Ep9spklbaaaocwffahc:q:yjjbfRbbfhoxdkaicafaopbbbpklbaoczfhoxekaicafaopbbdaoRbbgacitc:q1jjbfpbibaac:q:yjjbfRbbgapsaoRbeghcitc:q1jjbfpbibp9UpmbedilvorzHOACXQLpPpklbaaaocdffahc:q:yjjbfRbbfhokdndndndndndnaqco4arfPDbedibledibkaic8Wfpxbbbbbbbbbbbbbbbbpklbxlkaic8Wfaopbblaopbbbg8Eclp:mea8EpmbzeHdOiAlCvXoQrLg8Ecdp:mea8EpmbzeHdOiAlCvXoQrLpxiiiiiiiiiiiiiiiip9og8Fpxiiiiiiiiiiiiiiiip8Jg8Ep5b9cjF;8;4;W;G;ab9:9cU1:Ngicitc:q1jjbfpbibaic:q:yjjbfRbbgipsa8Ep5e9cjF;8;4;W;G;ab9:9cU1:Ngqcitc:q1jjbfpbibp9UpmbedilvorzHOACXQLpPa8Fa8Ep9spklbaiaoclffaqc:q:yjjbfRbbfhoxikaic8Wfaopbbwaopbbbg8Eclp:mea8EpmbzeHdOiAlCvXoQrLpxssssssssssssssssp9og8Fpxssssssssssssssssp8Jg8Ep5b9cjF;8;4;W;G;ab9:9cU1:Ngicitc:q1jjbfpbibaic:q:yjjbfRbbgipsa8Ep5e9cjF;8;4;W;G;ab9:9cU1:Ngqcitc:q1jjbfpbibp9UpmbedilvorzHOACXQLpPa8Fa8Ep9spklbaiaocwffaqc:q:yjjbfRbbfhoxdkaic8Wfaopbbbpklbaoczfhoxekaic8WfaopbbdaoRbbgicitc:q1jjbfpbibaic:q:yjjbfRbbgipsaoRbegqcitc:q1jjbfpbibp9UpmbedilvorzHOACXQLpPpklbaiaocdffaqc:q:yjjbfRbbfhokalc;abfhialcjefaX0meaihlamao9Rc;Fb0mbkkdnaiaX9pmbaici4hlinamao9RcK6mwa5aifhqdndndndndndnaOaico4fRbbalcoG4ciGarfPDbedibledibkaqpxbbbbbbbbbbbbbbbbpkbbxlkaqaopbblaopbbbg8Eclp:mea8EpmbzeHdOiAlCvXoQrLg8Ecdp:mea8EpmbzeHdOiAlCvXoQrLpxiiiiiiiiiiiiiiiip9og8Fpxiiiiiiiiiiiiiiiip8Jg8Ep5b9cjF;8;4;W;G;ab9:9cU1:Ngacitc:q1jjbfpbibaac:q:yjjbfRbbgapsa8Ep5e9cjF;8;4;W;G;ab9:9cU1:Nghcitc:q1jjbfpbibp9UpmbedilvorzHOACXQLpPa8Fa8Ep9spkbbaaaoclffahc:q:yjjbfRbbfhoxikaqaopbbwaopbbbg8Eclp:mea8EpmbzeHdOiAlCvXoQrLpxssssssssssssssssp9og8Fpxssssssssssssssssp8Jg8Ep5b9cjF;8;4;W;G;ab9:9cU1:Ngacitc:q1jjbfpbibaac:q:yjjbfRbbgapsa8Ep5e9cjF;8;4;W;G;ab9:9cU1:Nghcitc:q1jjbfpbibp9UpmbedilvorzHOACXQLpPa8Fa8Ep9spkbbaaaocwffahc:q:yjjbfRbbfhoxdkaqaopbbbpkbbaoczfhoxekaqaopbbdaoRbbgacitc:q1jjbfpbibaac:q:yjjbfRbbgapsaoRbeghcitc:q1jjbfpbibp9UpmbedilvorzHOACXQLpPpkbbaaaocdffahc:q:yjjbfRbbfhokalcdfhlaiczfgiaX6mbkkaohOaoTmoka5aXfh5a3cefg3cl9hmbkdndndndnawTmbasaYcd4fRbbglciGPlbedwbkaXTmdavcjdfaYfhlavaYfpbdbhgcbhoinalavcj;cbfaofpblbg8JaKaofpblbg8KpmbzeHdOiAlCvXoQrLg8LaQaofpblbg8MaLaofpblbg8NpmbzeHdOiAlCvXoQrLgypmbezHdiOAlvCXorQLg8Ecep9Ta8Epxeeeeeeeeeeeeeeeeg8Fp9op9Hp9rg8Eagp9Uggp9Abbbaladfglaga8Ea8Epmlvorlvorlvorlvorp9Uggp9Abbbaladfglaga8Ea8EpmwDqkwDqkwDqkwDqkp9Uggp9Abbbaladfglaga8Ea8EpmxmPsxmPsxmPsxmPsp9Uggp9Abbbaladfglaga8LaypmwDKYqk8AExm35Ps8E8Fg8Ecep9Ta8Ea8Fp9op9Hp9rg8Ep9Uggp9Abbbaladfglaga8Ea8Epmlvorlvorlvorlvorp9Uggp9Abbbaladfglaga8Ea8EpmwDqkwDqkwDqkwDqkp9Uggp9Abbbaladfglaga8Ea8EpmxmPsxmPsxmPsxmPsp9Uggp9Abbbaladfglaga8Ja8KpmwKDYq8AkEx3m5P8Es8Fg8Ja8Ma8NpmwKDYq8AkEx3m5P8Es8Fg8KpmbezHdiOAlvCXorQLg8Ecep9Ta8Ea8Fp9op9Hp9rg8Ep9Uggp9Abbbaladfglaga8Ea8Epmlvorlvorlvorlvorp9Uggp9Abbbaladfglaga8Ea8EpmwDqkwDqkwDqkwDqkp9Uggp9Abbbaladfglaga8Ea8EpmxmPsxmPsxmPsxmPsp9Uggp9Abbbaladfglaga8Ja8KpmwDKYqk8AExm35Ps8E8Fg8Ecep9Ta8Ea8Fp9op9Hp9rg8Ep9Ug8Fp9Abbbaladfgla8Fa8Ea8Epmlvorlvorlvorlvorp9Ug8Fp9Abbbaladfgla8Fa8Ea8EpmwDqkwDqkwDqkwDqkp9Ug8Fp9Abbbaladfgla8Fa8Ea8EpmxmPsxmPsxmPsxmPsp9Uggp9AbbbaladfhlaoczfgoaX6mbxikkaXTmeavcjdfaYfhlavaYfpbdbhgcbhoinalavcj;cbfaofpblbg8JaKaofpblbg8KpmbzeHdOiAlCvXoQrLg8LaQaofpblbg8MaLaofpblbg8NpmbzeHdOiAlCvXoQrLgypmbezHdiOAlvCXorQLg8Ecep:nea8Epxebebebebebebebebg8Fp9op:bep9rg8Eagp:oeggp9Abbbaladfglaga8Ea8Epmlvorlvorlvorlvorp:oeggp9Abbbaladfglaga8Ea8EpmwDqkwDqkwDqkwDqkp:oeggp9Abbbaladfglaga8Ea8EpmxmPsxmPsxmPsxmPsp:oeggp9Abbbaladfglaga8LaypmwDKYqk8AExm35Ps8E8Fg8Ecep:nea8Ea8Fp9op:bep9rg8Ep:oeggp9Abbbaladfglaga8Ea8Epmlvorlvorlvorlvorp:oeggp9Abbbaladfglaga8Ea8EpmwDqkwDqkwDqkwDqkp:oeggp9Abbbaladfglaga8Ea8EpmxmPsxmPsxmPsxmPsp:oeggp9Abbbaladfglaga8Ja8KpmwKDYq8AkEx3m5P8Es8Fg8Ja8Ma8NpmwKDYq8AkEx3m5P8Es8Fg8KpmbezHdiOAlvCXorQLg8Ecep:nea8Ea8Fp9op:bep9rg8Ep:oeggp9Abbbaladfglaga8Ea8Epmlvorlvorlvorlvorp:oeggp9Abbbaladfglaga8Ea8EpmwDqkwDqkwDqkwDqkp:oeggp9Abbbaladfglaga8Ea8EpmxmPsxmPsxmPsxmPsp:oeggp9Abbbaladfglaga8Ja8KpmwDKYqk8AExm35Ps8E8Fg8Ecep:nea8Ea8Fp9op:bep9rg8Ep:oeg8Fp9Abbbaladfgla8Fa8Ea8Epmlvorlvorlvorlvorp:oeg8Fp9Abbbaladfgla8Fa8Ea8EpmwDqkwDqkwDqkwDqkp:oeg8Fp9Abbbaladfgla8Fa8Ea8EpmxmPsxmPsxmPsxmPsp:oeggp9AbbbaladfhlaoczfgoaX6mbxdkkaXTmbcbhocbalcl4gl9Rc8FGhiavcjdfaYfhravaYfpbdbh8Finaravcj;cbfaofpblbggaKaofpblbg8JpmbzeHdOiAlCvXoQrLg8KaQaofpblbg8LaLaofpblbg8MpmbzeHdOiAlCvXoQrLg8NpmbezHdiOAlvCXorQLg8Eaip:Rea8Ealp:Sep9qg8Ea8Fp9rg8Fp9Abbbaradfgra8Fa8Ea8Epmlvorlvorlvorlvorp9rg8Fp9Abbbaradfgra8Fa8Ea8EpmwDqkwDqkwDqkwDqkp9rg8Fp9Abbbaradfgra8Fa8Ea8EpmxmPsxmPsxmPsxmPsp9rg8Fp9Abbbaradfgra8Fa8Ka8NpmwDKYqk8AExm35Ps8E8Fg8Eaip:Rea8Ealp:Sep9qg8Ep9rg8Fp9Abbbaradfgra8Fa8Ea8Epmlvorlvorlvorlvorp9rg8Fp9Abbbaradfgra8Fa8Ea8EpmwDqkwDqkwDqkwDqkp9rg8Fp9Abbbaradfgra8Fa8Ea8EpmxmPsxmPsxmPsxmPsp9rg8Fp9Abbbaradfgra8Faga8JpmwKDYq8AkEx3m5P8Es8Fgga8La8MpmwKDYq8AkEx3m5P8Es8Fg8JpmbezHdiOAlvCXorQLg8Eaip:Rea8Ealp:Sep9qg8Ep9rg8Fp9Abbbaradfgra8Fa8Ea8Epmlvorlvorlvorlvorp9rg8Fp9Abbbaradfgra8Fa8Ea8EpmwDqkwDqkwDqkwDqkp9rg8Fp9Abbbaradfgra8Fa8Ea8EpmxmPsxmPsxmPsxmPsp9rg8Fp9Abbbaradfgra8Faga8JpmwDKYqk8AExm35Ps8E8Fg8Eaip:Rea8Ealp:Sep9qg8Ep9rg8Fp9Abbbaradfgra8Fa8Ea8Epmlvorlvorlvorlvorp9rg8Fp9Abbbaradfgra8Fa8Ea8EpmwDqkwDqkwDqkwDqkp9rg8Fp9Abbbaradfgra8Fa8Ea8EpmxmPsxmPsxmPsxmPsp9rg8Fp9AbbbaradfhraoczfgoaX6mbkkaYclfgYad6mbkaHavcjdfaAad2;8qbbavavcjdfaAcufad2fad;8qbbaAazfhzc9:hoaOhxaOmbxlkkaeTmbaDalfhrcbhocuhlinaralaD9RglfaD6mdaPaeao9RaoaPfae6Eaofgoae6mbkaial9Rhxkcbc99amax9RakSEhoxekc9:hokavcj;kbf8Kjjjjbaokwbz:bjjjbk:TseHu8Jjjjjbc;ae9Rgv8Kjjjjbc9:hodnaeci9UgrcHfal0mbcuhoaiRbbgwc;WeGc;Ge9hmbawcsGgDce0mbavc;abfcFecje;8kbavcUf9cu83ibavc8Wf9cu83ibavcyf9cu83ibavcaf9cu83ibavcKf9cu83ibavczf9cu83ibav9cu83iwav9cu83ibaialfc9WfhqaicefgwarfhldnaeTmbcmcsaDceSEhkcbhxcbhmcbhrcbhicbhoindnalaq9nmbc9:hoxikdndnawRbbgDc;Ve0mbavc;abfaoaDcu7gPcl4fcsGcitfgsydlhzasydbhHdndnaDcsGgsak9pmbavaiaPfcsGcdtfydbaxasEhDaxasTgOfhxxekdndnascsSmbcehOasc987asamffcefhDxekalcefhDal8SbbgscFeGhPdndnascu9mmbaDhlxekalcvfhlaPcFbGhPcrhsdninaD8SbbgOcFbGastaPVhPaOcu9kmeaDcefhDascrfgsc8J9hmbxdkkaDcefhlkcehOaPce4cbaPceG9R7amfhDkaDhmkavc;abfaocitfgsaDBdbasazBdlavaicdtfaDBdbavc;abfaocefcsGcitfgsaHBdbasaDBdlaocdfhoaOaifhidnadcd9hmbabarcetfgsaH87ebasclfaD87ebascdfaz87ebxdkabarcdtfgsaHBdbascwfaDBdbasclfazBdbxekdnaDcpe0mbaxcefgOavaiaqaDcsGfRbbgscl49RcsGcdtfydbascz6gPEhDavaias9RcsGcdtfydbaOaPfgzascsGgOEhsaOThOdndnadcd9hmbabarcetfgHax87ebaHclfas87ebaHcdfaD87ebxekabarcdtfgHaxBdbaHcwfasBdbaHclfaDBdbkavaicdtfaxBdbavc;abfaocitfgHaDBdbaHaxBdlavaicefgicsGcdtfaDBdbavc;abfaocefcsGcitfgHasBdbaHaDBdlavaiaPfgicsGcdtfasBdbavc;abfaocdfcsGcitfgDaxBdbaDasBdlaocifhoaiaOfhiazaOfhxxekaxcbalRbbgHEgAaDc;:eSgDfhzaHcsGhCaHcl4hXdndnaHcs0mbazcefhOxekazhOavaiaX9RcsGcdtfydbhzkdndnaCmbaOcefhxxekaOhxavaiaH9RcsGcdtfydbhOkdndnaDTmbalcefhDxekalcdfhDal8SbegPcFeGhsdnaPcu9kmbalcofhAascFbGhscrhldninaD8SbbgPcFbGaltasVhsaPcu9kmeaDcefhDalcrfglc8J9hmbkaAhDxekaDcefhDkasce4cbasceG9R7amfgmhAkdndnaXcsSmbaDhsxekaDcefhsaD8SbbglcFeGhPdnalcu9kmbaDcvfhzaPcFbGhPcrhldninas8SbbgDcFbGaltaPVhPaDcu9kmeascefhsalcrfglc8J9hmbkazhsxekascefhskaPce4cbaPceG9R7amfgmhzkdndnaCcsSmbashlxekascefhlas8SbbgDcFeGhPdnaDcu9kmbascvfhOaPcFbGhPcrhDdninal8SbbgscFbGaDtaPVhPascu9kmealcefhlaDcrfgDc8J9hmbkaOhlxekalcefhlkaPce4cbaPceG9R7amfgmhOkdndnadcd9hmbabarcetfgDaA87ebaDclfaO87ebaDcdfaz87ebxekabarcdtfgDaABdbaDcwfaOBdbaDclfazBdbkavc;abfaocitfgDazBdbaDaABdlavaicdtfaABdbavc;abfaocefcsGcitfgDaOBdbaDazBdlavaicefgicsGcdtfazBdbavc;abfaocdfcsGcitfgDaABdbaDaOBdlavaiaHcz6aXcsSVfgicsGcdtfaOBdbaiaCTaCcsSVfhiaocifhokawcefhwaocsGhoaicsGhiarcifgrae6mbkkcbc99alaqSEhokavc;aef8Kjjjjbaok:clevu8Jjjjjbcz9Rhvdnaecvfal9nmbc9:skdnaiRbbc;:eGc;qeSmbcuskav9cb83iwaicefhoaialfc98fhrdnaeTmbdnadcdSmbcbhwindnaoar6mbc9:skaocefhlao8SbbgicFeGhddndnaicu9mmbalhoxekaocvfhoadcFbGhdcrhidninal8SbbgDcFbGaitadVhdaDcu9kmealcefhlaicrfgic8J9hmbxdkkalcefhokabawcdtfadc8Etc8F91adcd47avcwfadceGcdtVglydbfgiBdbalaiBdbawcefgwae9hmbxdkkcbhwindnaoar6mbc9:skaocefhlao8SbbgicFeGhddndnaicu9mmbalhoxekaocvfhoadcFbGhdcrhidninal8SbbgDcFbGaitadVhdaDcu9kmealcefhlaicrfgic8J9hmbxdkkalcefhokabawcetfadc8Etc8F91adcd47avcwfadceGcdtVglydbfgi87ebalaiBdbawcefgwae9hmbkkcbc99aoarSEk:SPliuo97eue978Jjjjjbca9Rhiaec98Ghldndnadcl9hmbdnalTmbcbhvabhdinadadpbbbgocKp:RecKp:Sep;6egraocwp:RecKp:Sep;6earp;Geaoczp:RecKp:Sep;6egwp;Gep;Kep;LegDpxbbbbbbbbbbbbbbbbp:2egqarpxbbbjbbbjbbbjbbbjgkp9op9rp;Kegrpxbb;:9cbb;:9cbb;:9cbb;:9cararp;MeaDaDp;Meawaqawakp9op9rp;Kegrarp;Mep;Kep;Kep;Jep;Negwp;Mepxbbn0bbn0bbn0bbn0gqp;KepxFbbbFbbbFbbbFbbbp9oaopxbbbFbbbFbbbFbbbFp9op9qarawp;Meaqp;Kecwp:RepxbFbbbFbbbFbbbFbbp9op9qaDawp;Meaqp;Keczp:RepxbbFbbbFbbbFbbbFbp9op9qpkbbadczfhdavclfgval6mbkkalaeSmeaipxbbbbbbbbbbbbbbbbgqpklbaiabalcdtfgdaeciGglcdtgv;8qbbdnalTmbaiaipblbgocKp:RecKp:Sep;6egraocwp:RecKp:Sep;6earp;Geaoczp:RecKp:Sep;6egwp;Gep;Kep;LegDaqp:2egqarpxbbbjbbbjbbbjbbbjgkp9op9rp;Kegrpxbb;:9cbb;:9cbb;:9cbb;:9cararp;MeaDaDp;Meawaqawakp9op9rp;Kegrarp;Mep;Kep;Kep;Jep;Negwp;Mepxbbn0bbn0bbn0bbn0gqp;KepxFbbbFbbbFbbbFbbbp9oaopxbbbFbbbFbbbFbbbFp9op9qarawp;Meaqp;Kecwp:RepxbFbbbFbbbFbbbFbbp9op9qaDawp;Meaqp;Keczp:RepxbbFbbbFbbbFbbbFbp9op9qpklbkadaiav;8qbbskdnalTmbcbhvabhdinadczfgxaxpbbbgopxbbbbbbFFbbbbbbFFgkp9oadpbbbgDaopmbediwDqkzHOAKY8AEgwczp:Reczp:Sep;6egraDaopmlvorxmPsCXQL358E8FpxFubbFubbFubbFubbp9op;7eawczp:Sep;6egwp;Gearp;Gep;Kep;Legopxbbbbbbbbbbbbbbbbp:2egqarpxbbbjbbbjbbbjbbbjgmp9op9rp;Kegrpxb;:FSb;:FSb;:FSb;:FSararp;Meaoaop;Meawaqawamp9op9rp;Kegrarp;Mep;Kep;Kep;Jep;Negwp;Mepxbbn0bbn0bbn0bbn0gqp;KepxFFbbFFbbFFbbFFbbp9oaoawp;Meaqp;Keczp:Rep9qgoarawp;Meaqp;KepxFFbbFFbbFFbbFFbbp9ogrpmwDKYqk8AExm35Ps8E8Fp9qpkbbadaDakp9oaoarpmbezHdiOAlvCXorQLp9qpkbbadcafhdavclfgval6mbkkalaeSmbaiczfpxbbbbbbbbbbbbbbbbgopklbaiaopklbaiabalcitfgdaeciGglcitgv;8qbbdnalTmbaiaipblzgopxbbbbbbFFbbbbbbFFgkp9oaipblbgDaopmbediwDqkzHOAKY8AEgwczp:Reczp:Sep;6egraDaopmlvorxmPsCXQL358E8FpxFubbFubbFubbFubbp9op;7eawczp:Sep;6egwp;Gearp;Gep;Kep;Legopxbbbbbbbbbbbbbbbbp:2egqarpxbbbjbbbjbbbjbbbjgmp9op9rp;Kegrpxb;:FSb;:FSb;:FSb;:FSararp;Meaoaop;Meawaqawamp9op9rp;Kegrarp;Mep;Kep;Kep;Jep;Negwp;Mepxbbn0bbn0bbn0bbn0gqp;KepxFFbbFFbbFFbbFFbbp9oaoawp;Meaqp;Keczp:Rep9qgoarawp;Meaqp;KepxFFbbFFbbFFbbFFbbp9ogrpmwDKYqk8AExm35Ps8E8Fp9qpklzaiaDakp9oaoarpmbezHdiOAlvCXorQLp9qpklbkadaiav;8qbbkk:oDllue97euv978Jjjjjbc8W9Rhidnaec98GglTmbcbhvabhoinaiaopbbbgraoczfgwpbbbgDpmlvorxmPsCXQL358E8Fgqczp:Segkclp:RepklbaopxbbjZbbjZbbjZbbjZpx;Zl81Z;Zl81Z;Zl81Z;Zl81Zakpxibbbibbbibbbibbbp9qp;6ep;NegkaraDpmbediwDqkzHOAKY8AEgrczp:Reczp:Sep;6ep;MegDaDp;Meakarczp:Sep;6ep;Megxaxp;Meakaqczp:Reczp:Sep;6ep;Megqaqp;Mep;Kep;Kep;Lepxbbbbbbbbbbbbbbbbp:4ep;Jepxb;:FSb;:FSb;:FSb;:FSgkp;Mepxbbn0bbn0bbn0bbn0grp;KepxFFbbFFbbFFbbFFbbgmp9oaxakp;Mearp;Keczp:Rep9qgxaDakp;Mearp;Keamp9oaqakp;Mearp;Keczp:Rep9qgkpmbezHdiOAlvCXorQLgrp5baipblbpEb:T:j83ibaocwfarp5eaipblbpEe:T:j83ibawaxakpmwDKYqk8AExm35Ps8E8Fgkp5baipblbpEd:T:j83ibaocKfakp5eaipblbpEi:T:j83ibaocafhoavclfgval6mbkkdnalaeSmbaiczfpxbbbbbbbbbbbbbbbbgkpklbaiakpklbaiabalcitfgoaeciGgvcitgw;8qbbdnavTmbaiaipblbgraipblzgDpmlvorxmPsCXQL358E8Fgqczp:Segkclp:RepklaaipxbbjZbbjZbbjZbbjZpx;Zl81Z;Zl81Z;Zl81Z;Zl81Zakpxibbbibbbibbbibbbp9qp;6ep;NegkaraDpmbediwDqkzHOAKY8AEgrczp:Reczp:Sep;6ep;MegDaDp;Meakarczp:Sep;6ep;Megxaxp;Meakaqczp:Reczp:Sep;6ep;Megqaqp;Mep;Kep;Kep;Lepxbbbbbbbbbbbbbbbbp:4ep;Jepxb;:FSb;:FSb;:FSb;:FSgkp;Mepxbbn0bbn0bbn0bbn0grp;KepxFFbbFFbbFFbbFFbbgmp9oaxakp;Mearp;Keczp:Rep9qgxaDakp;Mearp;Keamp9oaqakp;Mearp;Keczp:Rep9qgkpmbezHdiOAlvCXorQLgrp5baipblapEb:T:j83ibaiarp5eaipblapEe:T:j83iwaiaxakpmwDKYqk8AExm35Ps8E8Fgkp5baipblapEd:T:j83izaiakp5eaipblapEi:T:j83iKkaoaiaw;8qbbkk;uddiue978Jjjjjbc;ab9Rhidnadcd4ae2glc98GgvTmbcbheabhdinadadpbbbgocwp:Recwp:Sep;6eaocep:SepxbbjFbbjFbbjFbbjFp9opxbbjZbbjZbbjZbbjZp:Uep;Mepkbbadczfhdaeclfgeav6mbkkdnavalSmbaic8WfpxbbbbbbbbbbbbbbbbgopklbaicafaopklbaiczfaopklbaiaopklbaiabavcdtfgdalciGgecdtgv;8qbbdnaeTmbaiaipblbgocwp:Recwp:Sep;6eaocep:SepxbbjFbbjFbbjFbbjFp9opxbbjZbbjZbbjZbbjZp:Uep;Mepklbkadaiav;8qbbkk9teiucbcbydj1jjbgeabcifc98GfgbBdj1jjbdndnabZbcztgd9nmbcuhiabad9RcFFifcz4nbcuSmekaehikaikkkebcjwklz:Dbb'; // embed! simd\n\n\tvar detector = new Uint8Array([\n\t\t0, 97, 115, 109, 1, 0, 0, 0, 1, 4, 1, 96, 0, 0, 3, 3, 2, 0, 0, 5, 3, 1, 0, 1, 12, 1, 0, 10, 22, 2, 12, 0, 65, 0, 65, 0, 65, 0, 252, 10, 0, 0,\n\t\t11, 7, 0, 65, 0, 253, 15, 26, 11,\n\t]);\n\tvar wasmpack = new Uint8Array([\n\t\t32, 0, 65, 2, 1, 106, 34, 33, 3, 128, 11, 4, 13, 64, 6, 253, 10, 7, 15, 116, 127, 5, 8, 12, 40, 16, 19, 54, 20, 9, 27, 255, 113, 17, 42, 67,\n\t\t24, 23, 146, 148, 18, 14, 22, 45, 70, 69, 56, 114, 101, 21, 25, 63, 75, 136, 108, 28, 118, 29, 73, 115,\n\t]);\n\n\tif (typeof WebAssembly !== 'object') {\n\t\treturn {\n\t\t\tsupported: false,\n\t\t};\n\t}\n\n\tvar wasm = WebAssembly.validate(detector) ? unpack(wasm_simd) : unpack(wasm_base);\n\n\tvar instance;\n\n\tvar ready = WebAssembly.instantiate(wasm, {}).then(function (result) {\n\t\tinstance = result.instance;\n\t\tinstance.exports.__wasm_call_ctors();\n\t});\n\n\tfunction unpack(data) {\n\t\tvar result = new Uint8Array(data.length);\n\t\tfor (var i = 0; i < data.length; ++i) {\n\t\t\tvar ch = data.charCodeAt(i);\n\t\t\tresult[i] = ch > 96 ? ch - 97 : ch > 64 ? ch - 39 : ch + 4;\n\t\t}\n\t\tvar write = 0;\n\t\tfor (var i = 0; i < data.length; ++i) {\n\t\t\tresult[write++] = result[i] < 60 ? wasmpack[result[i]] : (result[i] - 60) * 64 + result[++i];\n\t\t}\n\t\treturn result.buffer.slice(0, write);\n\t}\n\n\tfunction decode(instance, fun, target, count, size, source, filter) {\n\t\tvar sbrk = instance.exports.sbrk;\n\t\tvar count4 = (count + 3) & ~3;\n\t\tvar tp = sbrk(count4 * size);\n\t\tvar sp = sbrk(source.length);\n\t\tvar heap = new Uint8Array(instance.exports.memory.buffer);\n\t\theap.set(source, sp);\n\t\tvar res = fun(tp, count, size, sp, source.length);\n\t\tif (res == 0 && filter) {\n\t\t\tfilter(tp, count4, size);\n\t\t}\n\t\ttarget.set(heap.subarray(tp, tp + count * size));\n\t\tsbrk(tp - sbrk(0));\n\t\tif (res != 0) {\n\t\t\tthrow new Error('Malformed buffer data: ' + res);\n\t\t}\n\t}\n\n\tvar filters = {\n\t\tNONE: '',\n\t\tOCTAHEDRAL: 'meshopt_decodeFilterOct',\n\t\tQUATERNION: 'meshopt_decodeFilterQuat',\n\t\tEXPONENTIAL: 'meshopt_decodeFilterExp',\n\t};\n\n\tvar decoders = {\n\t\tATTRIBUTES: 'meshopt_decodeVertexBuffer',\n\t\tTRIANGLES: 'meshopt_decodeIndexBuffer',\n\t\tINDICES: 'meshopt_decodeIndexSequence',\n\t};\n\n\tvar workers = [];\n\tvar requestId = 0;\n\n\tfunction createWorker(url) {\n\t\tvar worker = {\n\t\t\tobject: new Worker(url),\n\t\t\tpending: 0,\n\t\t\trequests: {},\n\t\t};\n\n\t\tworker.object.onmessage = function (event) {\n\t\t\tvar data = event.data;\n\n\t\t\tworker.pending -= data.count;\n\t\t\tworker.requests[data.id][data.action](data.value);\n\t\t\tdelete worker.requests[data.id];\n\t\t};\n\n\t\treturn worker;\n\t}\n\n\tfunction initWorkers(count) {\n\t\tvar source =\n\t\t\t'self.ready = WebAssembly.instantiate(new Uint8Array([' +\n\t\t\tnew Uint8Array(wasm) +\n\t\t\t']), {})' +\n\t\t\t'.then(function(result) { result.instance.exports.__wasm_call_ctors(); return result.instance; });' +\n\t\t\t'self.onmessage = ' +\n\t\t\tworkerProcess.name +\n\t\t\t';' +\n\t\t\tdecode.toString() +\n\t\t\tworkerProcess.toString();\n\n\t\tvar blob = new Blob([source], { type: 'text/javascript' });\n\t\tvar url = URL.createObjectURL(blob);\n\n\t\tfor (var i = workers.length; i < count; ++i) {\n\t\t\tworkers[i] = createWorker(url);\n\t\t}\n\n\t\tfor (var i = count; i < workers.length; ++i) {\n\t\t\tworkers[i].object.postMessage({});\n\t\t}\n\n\t\tworkers.length = count;\n\n\t\tURL.revokeObjectURL(url);\n\t}\n\n\tfunction decodeWorker(count, size, source, mode, filter) {\n\t\tvar worker = workers[0];\n\n\t\tfor (var i = 1; i < workers.length; ++i) {\n\t\t\tif (workers[i].pending < worker.pending) {\n\t\t\t\tworker = workers[i];\n\t\t\t}\n\t\t}\n\n\t\treturn new Promise(function (resolve, reject) {\n\t\t\tvar data = new Uint8Array(source);\n\t\t\tvar id = ++requestId;\n\n\t\t\tworker.pending += count;\n\t\t\tworker.requests[id] = { resolve: resolve, reject: reject };\n\t\t\tworker.object.postMessage({ id: id, count: count, size: size, source: data, mode: mode, filter: filter }, [data.buffer]);\n\t\t});\n\t}\n\n\tfunction workerProcess(event) {\n\t\tvar data = event.data;\n\t\tif (!data.id) {\n\t\t\treturn self.close();\n\t\t}\n\t\tself.ready.then(function (instance) {\n\t\t\ttry {\n\t\t\t\tvar target = new Uint8Array(data.count * data.size);\n\t\t\t\tdecode(instance, instance.exports[data.mode], target, data.count, data.size, data.source, instance.exports[data.filter]);\n\t\t\t\tself.postMessage({ id: data.id, count: data.count, action: 'resolve', value: target }, [target.buffer]);\n\t\t\t} catch (error) {\n\t\t\t\tself.postMessage({ id: data.id, count: data.count, action: 'reject', value: error });\n\t\t\t}\n\t\t});\n\t}\n\n\treturn {\n\t\tready: ready,\n\t\tsupported: true,\n\t\tuseWorkers: function (count) {\n\t\t\tinitWorkers(count);\n\t\t},\n\t\tdecodeVertexBuffer: function (target, count, size, source, filter) {\n\t\t\tdecode(instance, instance.exports.meshopt_decodeVertexBuffer, target, count, size, source, instance.exports[filters[filter]]);\n\t\t},\n\t\tdecodeIndexBuffer: function (target, count, size, source) {\n\t\t\tdecode(instance, instance.exports.meshopt_decodeIndexBuffer, target, count, size, source);\n\t\t},\n\t\tdecodeIndexSequence: function (target, count, size, source) {\n\t\t\tdecode(instance, instance.exports.meshopt_decodeIndexSequence, target, count, size, source);\n\t\t},\n\t\tdecodeGltfBuffer: function (target, count, size, source, mode, filter) {\n\t\t\tdecode(instance, instance.exports[decoders[mode]], target, count, size, source, instance.exports[filters[filter]]);\n\t\t},\n\t\tdecodeGltfBufferAsync: function (count, size, source, mode, filter) {\n\t\t\tif (workers.length > 0) {\n\t\t\t\treturn decodeWorker(count, size, source, decoders[mode], filters[filter]);\n\t\t\t}\n\n\t\t\treturn ready.then(function () {\n\t\t\t\tvar target = new Uint8Array(count * size);\n\t\t\t\tdecode(instance, instance.exports[decoders[mode]], target, count, size, source, instance.exports[filters[filter]]);\n\t\t\t\treturn target;\n\t\t\t});\n\t\t},\n\t};\n})();\n\n// export! MeshoptDecoder\nif (typeof exports === 'object' && typeof module === 'object') module.exports = MeshoptDecoder;\nelse if (typeof define === 'function' && define['amd'])\n\tdefine([], function () {\n\t\treturn MeshoptDecoder;\n\t});\nelse if (typeof exports === 'object') exports['MeshoptDecoder'] = MeshoptDecoder;\nelse (typeof self !== 'undefined' ? self : this).MeshoptDecoder = MeshoptDecoder;\n"
+// One short-lived local decoder. The same pure payload operations are
+// available synchronously on browsers with workers or blob URLs disabled.
+function roomPayload(payload,id){
+ if(!panes)return
+ const {v,index,pos,vertexCount}=payload
+ const attributes={position:{count:vertexCount,getX:i=>pos[3*i],getY:i=>pos[3*i+1],getZ:i=>pos[3*i+2]},
+  finish:{offset:6,data:{array:v,stride:16}},bayTint:{offset:12}}
+ panes({index:{array:index},attributes,setAttribute(k,a){if(k==='ycPane')payload.rooms=a.array}},id)
+}
+// The worker runs the same crown and silhouette functions on raw buffers.
+// Only positions and normals that vary by planting need a second copy.
+function forestPayload(payload,sites,eye,buffers){
+ class VectorData{
+  constructor(array,size=3,normalized=false){
+   this.array=array;this.count=array.length/size;this.normalized=normalized
+  }
+  clone(){return new VectorData(this.array.slice())}
+  getX(i){return this.array[3*i]}
+  getY(i){return this.array[3*i+1]}
+  getZ(i){return this.array[3*i+2]}
+  setY(i,y){this.array[3*i+1]=y}
+  setXYZ(i,x,y,z){
+   if(this.normalized){x=Math.round(x*127);y=Math.round(y*127);z=Math.round(z*127)}
+   const d=i*3;this.array[d]=x;this.array[d+1]=y;this.array[d+2]=z
+  }
+ }
+ class Branch{
+  setIndex(){}
+  setAttribute(name,attr){this.attributes[name]=attr}
+  getAttribute(name){return this.attributes[name]}
+  computeBoundingBox(){
+   const p=this.attributes.position.array
+   let l=Infinity,r=-Infinity,b=Infinity,t=-Infinity,z=Infinity,d=-Infinity
+   for(let i=0;i<p.length;i+=3){
+    l=Math.min(l,p[i]);r=Math.max(r,p[i]);b=Math.min(b,p[i+1]);t=Math.max(t,p[i+1]);z=Math.min(z,p[i+2]);d=Math.max(d,p[i+2])
+   }
+   this.boundingBox={min:{toArray:()=>[l,b,z]},max:{toArray:()=>[r,t,d]}}
+   const x=(l+r)*.5,y=(b+t)*.5,w=(z+d)*.5
+   let radius=0
+   for(let i=0;i<p.length;i+=3){
+    const dx=x-p[i],dy=y-p[i+1],dz=w-p[i+2]
+    radius=Math.max(radius,dx*dx+dy*dy+dz*dz)
+   }
+   this.radius=Math.sqrt(radius)
+  }
+  computeBoundingSphere(){}
+ }
+ const bytes=payload.v,n=new Int8Array(bytes.buffer,bytes.byteOffset,bytes.byteLength)
+ const geometry=new Branch()
+ geometry.attributes={position:new VectorData(payload.pos),finish:{getX:i=>bytes[16*i+6]},
+  normal:{getX:i=>Math.max(-1,n[i*16+8]/127),getY:i=>Math.max(-1,n[i*16+9]/127),getZ:i=>Math.max(-1,n[i*16+10]/127)}}
+ const source={geometry}
+ payload.plants=[]
+ for(const e of sites){
+  const tree=streetCanopy(source,e),g=tree.geometry
+  e.page={children:[tree]}
+  const packet={profile:crownProfile(e,eye)}
+  if(g!==geometry){
+   packet.positions=g.attributes.position.array;packet.normals=g.attributes.normal.array
+   packet.bounds=tree.bounds;packet.radius=g.radius;packet.lift=g.userData.crownLift;packet.trim=!!g.userData.trimTip
+   buffers.push(packet.positions.buffer,packet.normals.buffer)
+  }
+  payload.plants.push([e.root.id,packet])
+ }
+}
+function preparedCrown(asset,packet){
+ const src=asset.geometry,g=new src.constructor(),p=src.attributes.position
+ const {bounds,radius,lift,positions,normals}=packet
+ g.attributes={...src.attributes,position:new p.constructor(positions,3),normal:new p.constructor(normals,3,true)}
+ g.setIndex(src.index)
+ g.boundingBox=new T.Box3(V(...bounds[0]),V(...bounds[1]))
+ g.boundingSphere=new T.Sphere(g.boundingBox.getCenter(V()),radius)
+ g.userData={...src.userData,boundary:bounds,crownLift:lift}
+ return {...asset,geometry:g,bounds}
+}
+
+async function runPayload(event){
+ const {id,body,block,sites,eye}=event.data
+ try{
+  const stream=new Blob([bytes(body)]).stream().pipeThrough(new DecompressionStream('gzip'))
+  const bin=new Uint8Array(await new Response(stream).arrayBuffer())
+  await MeshoptDecoder.ready
+  const payload=readPayload(bin)
+  if(block){
+   shapePayload(payload,block)
+   roomPayload(payload,block.id)
+  }
+  const buffers=[payload.v.buffer,payload.index.buffer,payload.pos.buffer]
+  if(payload.rooms)buffers.push(payload.rooms.buffer)
+  if(sites?.length)forestPayload(payload,sites,eye,buffers)
+  self.postMessage({id,payload},buffers)
+ }catch{self.postMessage({id})}
+}
+let modelWorker=null,modelTimer=0,modelDisabled=false
+const callbacks=new Map()
+function closeModelWorker(broken=false){
+ if(broken)modelDisabled=true
+ if(modelWorker){modelWorker.terminate();modelWorker=null}
+ clearTimeout(modelTimer)
+ for(const fn of callbacks.values())fn(null)
+ callbacks.clear()
+}
+function retireModelWorker(){
+ clearTimeout(modelTimer)
+ modelTimer=setTimeout(()=>closeModelWorker(callbacks.size>0),callbacks.size?12000:6500)
+}
+function loadPayload(id,body){
+ if(modelDisabled||typeof Worker==='undefined'||typeof DecompressionStream==='undefined'||typeof URL?.createObjectURL!=='function')return null
+ try{
+  if(!modelWorker){
+   const code=Bay.Climate?.panes?.toString()||''
+   const source=['"use strict";\n',localDecoder,'\nconst T={BufferAttribute:class{constructor(array){this.array=array}}}, {sin,min,max,floor}=Math;\n',
+    'const panes=',code.startsWith('function panes(')?code:'null',';\nconst bytes=',Bay.bytes.toString(),';\n',
+    streetCanopy.toString(),'\n',trimCrown.toString(),'\n',crownProfile.toString(),'\n',forestPayload.toString(),'\n',
+    readPayload.toString(),'\n',shapePayload.toString(),'\n',roomPayload.toString(),'\nself.onmessage=',runPayload.toString(),';']
+   const url=URL.createObjectURL(new Blob(source,{type:'text/javascript'}))
+   try{modelWorker=new Worker(url,{name:'Yunwan GLB'})}finally{URL.revokeObjectURL(url)}
+   const local=modelWorker
+   local.onerror=local.onmessageerror=e=>{e.preventDefault?.();if(modelWorker===local)closeModelWorker(true)}
+   local.onmessage=({data})=>{
+    if(modelWorker!==local)return
+    const cb=callbacks.get(data.id)
+    callbacks.delete(data.id)
+    if(!data.payload)closeModelWorker(true)
+    else retireModelWorker()
+    cb?.(data.payload||null)
+   }
+  }
+  const b=Bay.plan?.blocks.find(o=>o.id===id.replace(/-d$/,''))
+  const block=b?.fit?{id:b.id,h:b.h,fit:b.fit}:null
+  const response=new Promise(resolve=>callbacks.set(id,resolve))
+  const sites=[],eye=Bay.View?.eye
+  if(!block&&eye)for(const e of Bay.View.plantings||[]){
+   if(!e.canopy||e.kind!==id&&e.canopy!==id)continue
+   const {city,x,z,k,kind,root}=e
+   sites.push({city,x,z,k,kind,root:{id:root.id,rotation:{y:root.rotation.y}}})
+  }
+  modelWorker.postMessage({id,body,block,sites,eye:sites.length?{x:eye.x,y:eye.y,z:eye.z}:null});retireModelWorker()
+  return response
+ }catch{closeModelWorker(true);return null}
+}
+
+async function read(id){
+ const t=now();
+ await Promise.all([Bay.load('blocks/'+id+'.js'),MeshoptDecoder.ready]);
+ const body=compressed.get(id);if(!body)throw Error('缺少街景模型 '+id);
+ let payload=await loadPayload(id,body)
+ if(!payload){
+  payload=readPayload(await decompress(Bay.bytes(body)))
+  const b=Bay.plan?.blocks.find(o=>o.id===id.replace(/-d$/,''))
+  if(b?.fit)shapePayload(payload,b)
+ }
+ compressed.delete(id)
+ const asset=unwrapPayload(payload)
+ if(payload.plants)asset.plants=new Map(payload.plants)
+ asset.ms=now()-t;catalog.set(id,asset);
+ return asset
+}
+function processQueue(){
+ while(running<2&&queue.length){
+  const task=queue.shift();running++;
+  read(task.id).then(task.resolve).catch(e=>{failed.set(task.id,String(e));task.reject(e)}).finally(()=>{running--;processQueue()})
+ }
+}
+function fetchBlock(id,priority=false){
+ if(catalog.has(id))return Promise.resolve(catalog.get(id));
+ if(pending.has(id)){
+  if(priority){const at=queue.findIndex(t=>t.id===id);if(at>0)queue.unshift(...queue.splice(at,1))}
+  return pending.get(id)
+ }
+ const p=new Promise((resolve,reject)=>{queue[priority?'unshift':'push']({id,resolve,reject});processQueue()});
+ pending.set(id,p);return p
+}
+const defs=`
+ attribute vec2 finish;
+ attribute vec3 bayTint;
+ attribute float occlusion;
+ uniform float bayTime, bayWind, raising, bayHeight;
+ uniform vec3 bayGust;
+ varying vec3 bayWorld, bayRGB;
+ varying float bayKind, bayAO;
+ float curve(float a,float b,float v){return smoothstep(a,b,v);}
+`;
+const assembly=`
+ vec3 transformed=position;
+ bayKind=finish.x;bayAO=occlusion;bayRGB=bayTint;
+ if(raising<.99995){
+  // A1 uses 7–13 for the backing, three window pairs and three stone treads.
+  // Dot assigns whole panels before the first frame. The depth pass shares this code.
+  float part=finish.y;
+  float stage=part>6.5?4.:part;
+  float e=curve(.02,.27,raising),y=curve(.373,.585,raising);
+  if(stage<.5){
+    transformed.x= mix(-.46,position.x,e);
+    transformed.z=mix(-.27,position.z,e);
+    transformed.y*=curve(.153,.345,raising);
+    transformed.y-=.62*(1.-curve(.018,.173,raising));
+  }else if(stage<1.5){
+    transformed.y=position.y*y-(1.-y)*.36;
+  }else if(stage<2.5){
+    float q=curve(.425,.612,raising);
+    transformed.y=position.y*q-(1.-q)*.35;
+  }else if(stage<3.5){
+    float q=curve(.57,.636,raising);
+    transformed.y+=bayHeight*.31*(1.-curve(.635,.756,raising));
+    transformed.x+=bayHeight*.246*(1.-curve(.585,.687,raising));
+    transformed.y-=bayHeight*100.*(1.-step(.566,raising));
+    transformed.y+=.052*sin(3.14159*q);
+  }else if(stage<4.5){
+    float start=.72,end=.881,travel=.88;
+    if(part>6.5){
+      start=part<7.5?.719:part<10.5?.749+.035*(part-8.):.844+.023*(part-11.);
+      end=start+(part<7.5?.077:.059);
+      travel=part<10.5?.789:.535;
+    }
+    transformed.z+=travel*(1.-curve(start,end,raising));
+    transformed.y-=bayHeight*100.*(1.-step(start-.003,raising));
+  }else if(stage<5.5){
+    float q=curve(.816,.968,raising);
+    transformed.y+=.439*(1.-q)-bayHeight*100.*(1.-step(.815,raising));
+  }else{
+    transformed.y-=bayHeight*100.*(1.-step(.471,raising));
+  }
+ }
+ mat4 bayFrame=modelMatrix;
+ #ifdef USE_INSTANCING
+  bayFrame=bayFrame*instanceMatrix;
+ #endif
+ vec3 loc=(bayFrame*vec4(transformed,1.)).xyz;
+ if(abs(finish.x-7.)<.5){
+   float freq=bayTime*1.28+loc.x*.23+loc.z*.143;
+   float exposed=smoothstep(.56,4.3,position.y);
+   float v=(sin(freq)+.368*sin(freq*2.23+loc.z))*bayWind;
+   float impulse=bayGust.z*max(0.,1.-distance(loc.xz,bayGust.xy)/10.);
+   transformed.x+=exposed*(.054*v+.093*impulse);
+   transformed.z+=exposed*(.022*v+.027*impulse);
+ }
+ bayWorld=(bayFrame*vec4(transformed,1.)).xyz;
+`;
+const ink=`varying vec3 bayWorld,bayRGB;
+ varying float bayKind,bayAO;
+ uniform vec3 bayFocus,bayEye; uniform float bayWidth,baySlender;
+ ${reveal}
+ float grain(vec2 p){vec3 q=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973));q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
+ float paper(vec2 x){vec2 p=floor(x),u=fract(x);u=u*u*(3.-2.*u);return mix(mix(grain(p),grain(p+vec2(1.,0.)),u.x),mix(grain(p+vec2(0.,1.)),grain(p+1.),u.x),u.y);}
+`;
+const tint=`
+ vec3 delta=bayWorld-bayFocus;
+ float along=dot(delta,bayEye);
+ if(along>.72){
+    vec3 lateral=delta-bayEye*along;
+    // A thin lamp post only needs to clear the silhouette itself.
+    float edge=avatarEdge(lateral)+baySlender*.243;
+    float feather=mix(.56,.078,baySlender);
+    if(edge<=0.||(edge<feather&&grain(floor(gl_FragCoord.xy))>smoothstep(0.,feather,edge)))discard;
+ }
+ vec3 pigment=mix(bayRGB/12.92,pow((bayRGB+.055)/1.055,vec3(2.4)),step(vec3(.04045),bayRGB));
+ float ao=bayAO;
+ vec2 uv=vec2(bayWorld.x+bayWorld.z,bayWorld.y);
+ float fine=grain(floor((uv+bayWorld.zx*.472)*66.));
+ float kind=floor(bayKind+.5);
+ if(kind==1.){
+   vec2 cell=uv*vec2(3.75,9.64);
+   cell.x+=.5*mod(floor(cell.y),2.);
+   vec2 inset=min(fract(cell),1.-fract(cell));
+   vec2 aa=min(vec2(.45),fwidth(cell));
+   vec2 edge=smoothstep(vec2(.012,.028)-aa*.35,vec2(.012,.028)+aa*.45,inset);
+   float grout=(1.-min(edge.x,edge.y))*(1.-smoothstep(.16,.51,aa.y));
+   pigment*=.865+.218*grain(floor(cell))+.085*fine;
+   pigment=mix(pigment,vec3(.30,.195,.148),grout*.57);
+ }else if(kind==4.){
+   pigment*=.81+.36*paper(uv*vec2(2.,39.)+3.*paper(uv*2.3));
+ }else if(kind==5.||kind==6.){
+   pigment*=.869+.107*fine+.127*paper(uv*3.47+bayWorld.zx);
+ }else if(kind==2.||kind==9.){
+   float glow=smoothstep(.21,.815,paper(uv*vec2(.571,.211)+.11*bayWorld.xz));
+   pigment=mix(pigment*.68,vec3(.272,.491,.509),.11+glow*.31);
+   pigment+=.045*pow(abs(sin(dot(uv,vec2(.373,.615)))),8.);
+   ao=mix(ao,1.,.316);
+ }else if(kind==7.){
+   pigment*=vec3(.957,1.032,.951)*(.98+.051*paper(bayWorld.xz*4.));
+ }
+ diffuseColor.rgb*=pigment*(.25+.81*ao);
+`;
+function finish(id,uniforms,depth=false){
+ const m=depth?new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking,side:T.DoubleSide}):new T.MeshLambertMaterial({side:T.DoubleSide});
+ m.onBeforeCompile=s=>{
+  const air=Bay.Currents?.glsl||''
+  Object.assign(s.uniforms,common,uniforms,Bay.Currents?.uniforms||{});
+  const motion=air?assembly.replace('transformed.x+=exposed*(.054*v+.093*impulse);','transformed.xz+=exposed*.052*(inverse(mat3(bayFrame))*bayAir(loc)).xz;').replace('transformed.z+=exposed*(.022*v+.027*impulse);',''):assembly
+  s.vertexShader=defs+air+s.vertexShader.replace('#include <begin_vertex>',motion);
+  if(depth)return;
+  s.fragmentShader=ink+s.fragmentShader.replace('#include <color_fragment>',tint).replace('#include <opaque_fragment>',`
+   if(bayKind>7.5&&bayKind<8.5)outgoingLight+=.36*diffuseColor.rgb;
+   if(bayKind>6.5&&bayKind<7.5){
+    #ifdef YUN_CLIMATE
+     outgoingLight+=.105*(1.-ycSky.x)*diffuseColor.rgb;
+    #else
+     outgoingLight+=.105*diffuseColor.rgb;
+    #endif
+   }
+   #include <opaque_fragment>`);
+  Bay.Climate?.model(s);
+ };
+ m.customProgramCacheKey=()=>depth?'bay-depth-2':'bay-lambert-2';m.shadowSide=T.DoubleSide;return m
+}
+// Near and far blocks carry the same lettering. The plane and texture
+// are immutable. Keep separate materials for the foreground fade.
+const signArt=new Map()
+function plaque(d){
+ const artKey=JSON.stringify([d.txt,d.w,d.h,!!d.vertical,d.bg,d.ink])
+ const cached=signArt.get(artKey)
+ if(cached){
+  const sign=new T.Mesh(cached.geometry,cached.material.clone())
+  sign.position.fromArray(d.p);sign.quaternion.fromArray(d.q);return sign
+ }
+ const text=d.txt,bitmap=document.createElement('canvas'),ctx=bitmap.getContext('2d');
+ const ratio=Math.min(1550/d.w,900/d.h,458);
+ bitmap.width=Math.max(52,Math.round(d.w*ratio));bitmap.height=Math.max(54,Math.round(d.h*ratio));
+ const w=bitmap.width,h=bitmap.height;ctx.fillStyle=d.bg;ctx.fillRect(0,0,w,h);ctx.fillStyle=d.ink;
+ ctx.textAlign='center';ctx.textBaseline='middle';const font=s=>'700 '+s+'px "PingFang SC","Microsoft YaHei",sans-serif';
+ if(d.vertical){let f=Math.min(w*.79,h/(text.length+.45));ctx.font=font(f);[...text].forEach((c,i)=>ctx.fillText(c,w*.5,h*.51+(i-(text.length-1)*.5)*f*1.053))}
+ else{ctx.font=font(h*.694);ctx.font=font(h*.694*Math.min(1,.875*w/ctx.measureText(text).width));ctx.fillText(text,w*.5,h*.54)}
+ const texture=new T.CanvasTexture(bitmap);texture.colorSpace=T.SRGBColorSpace;texture.anisotropy=4;
+ const sign=new T.Mesh(new T.PlaneGeometry(d.w,d.h),new T.MeshBasicMaterial({map:texture,polygonOffset:true,polygonOffsetFactor:-2}));
+ signArt.set(artKey,{geometry:sign.geometry,material:sign.material})
+ sign.position.fromArray(d.p);sign.quaternion.fromArray(d.q);return sign
+}
+function make(asset,h){
+ const group=new T.Group(),uniforms={baySlender:{value:asset.key==='lamp'?1:0},raising:{value:1},bayHeight:{value:h||asset.bounds[1][1]}};
+ group.userData.bayHeight=uniforms.bayHeight.value;
+ const body=new T.Mesh(asset.geometry,finish(asset.key,uniforms));body.customDepthMaterial=finish(asset.key,uniforms,true);
+ body.castShadow=true;body.receiveShadow=true;Bay.Finish?.apply(body,asset);group.add(body);group.name=asset.key;
+ const signs=new T.Group();for(const s of asset.signs)signs.add(plaque(s));group.add(signs);
+ group.userData.rise=t=>{uniforms.raising.value=t;signs.visible=t>=.935;group.visible=t>.004};
+ return group
+}
+const instances=[];
+// Each distant tree is a separate bake of its own branching seed, with
+// the same origin, tint, wind attributes and bounds as the street mesh.
+const hasCanopy=/^(?:bamboo|camphor|cherry|ginkgo|green|locust|willow(?:[1-9]|1[01]))$/;
+function install(kind,x,z,k=1,yaw=0,city=-1,building=null,y=0){
+ const root=new T.Group();root.position.set(x,y,z);root.scale.setScalar(k);root.rotation.y=yaw;root.name=kind;
+ const entry={root,kind,city,building,x,z,k,active:'',need:'',page:null,rise:1,shown:false,radius:building?Math.hypot(building.d,building.w)/2:3.8*k};
+ if(!building&&hasCanopy.test(kind)){
+  // Stagger the switch across the grove. Tall specimens hold detail a
+  // little longer, and reversing a pinch does not flip the same page back.
+  const shape=kind==='ginkgo'?1.12:kind==='bamboo'?.92:1;
+  entry.canopy=kind+'-d';
+  entry.spread=.68+.32*k*shape+.102*Math.sin(x*1.73+z*3.192)
+ }
+ instances.push(entry);return entry
+}
+function streetCanopy(asset,e){
+ const packet=asset.plants?.get(e.root.id)
+ if(packet?.positions&&!packet.trim)return preparedCrown(asset,packet)
+ if(e.city===1&&e.kind==='camphor'&&e.x===31.92&&e.z===18.65)return trimCrown(asset,e,-1,0,.235,.79)
+ if(e.city===2&&e.kind==='ginkgo'&&e.x===100.15&&e.z===-23.41)return trimCrown(asset,e,1,0,.315,.73,5.23,2.05,true)
+ if(e.city===3&&e.kind==='camphor'&&e.x===216.04&&e.z===58.61)return trimCrown(asset,e,0,1,1.34,.405,5.23,1.42)
+ if(e.city!==1&&e.city!==3||!e.k)return asset
+ const willow=e.kind.startsWith('willow')
+ const rise=e.city===3?(e.kind==='green'&&e.x===199?2.68:e.kind==='cherry'&&e.x===198.74?1.45:e.kind==='cherry'&&e.x===195.2?2.22:e.kind==='cherry'&&e.x===224.91?.98:0)
+  :willow?({willow1:3.83,willow2:.96,willow4:4.19,willow5:3.94,willow6:4.04,willow7:3.98,willow9:3.56,willow10:3.98})[e.kind]
+  :e.kind==='cherry'&&e.x===51.33?2.56:e.kind==='camphor'&&e.x===89.72?2.44:0
+ if(!rise)return asset
+ // Extend the central trunk above the buttress, below the branching fork.
+ // Keep each drooping strand the same length down to its lowest tip.
+ // The broadleaf trees keep their original flowers and mulch rings.
+ const src=asset.geometry,g=new src.constructor(),p=src.attributes.position.clone()
+ g.attributes={...src.attributes,position:p};g.setIndex(src.index)
+ const normal=src.attributes.normal,f=src.attributes.finish
+ const n=new p.constructor(new Int8Array(p.count*3),3,true)
+ g.setAttribute('normal',n)
+ const start=willow?.48:.37,end=willow?1.39:1.68,k=e.k
+ for(let i=0;i<p.count;i++){
+  const y=p.getY(i)*k,t=willow&&f.getX(i)===7?1:Math.max(0,Math.min(1,(y-start)/(end-start)))
+  // Keep the southwest sprays of the courtyard tree low. Only the
+  // opposite side sweeps across the curved way from the bench to breakfast.
+  let lift=rise,dx=0,dz=0
+  if(e.kind==='willow1'){
+   const q=(.534*p.getX(i)-.846*p.getZ(i))*k
+   const u=Math.max(0,Math.min(1,(q+1.86)/2.32)),slope=rise*t*6*u*(1-u)/2.32
+   lift*=u*u*(3-2*u);dx=slope*.534;dz=-slope*.846
+  }
+  p.setY(i,(y+t*lift)/k)
+  let nx=normal.getX(i),ny=normal.getY(i),nz=normal.getZ(i)
+  if(t>0&&t<1||dx||dz){
+   if(t>0&&t<1)ny/=1+lift/(end-start)
+   nx-=ny*dx;nz-=ny*dz
+   const d=Math.hypot(nx,ny,nz)||1;nx/=d;ny/=d;nz/=d
+  }
+  n.setXYZ(i,nx,ny,nz)
+ }
+ g.computeBoundingBox();g.computeBoundingSphere()
+ const bounds=[g.boundingBox.min.toArray(),g.boundingBox.max.toArray()]
+ g.userData={...src.userData,boundary:bounds,crownLift:willow?0:rise/k}
+ return {...asset,geometry:g,bounds}
+}
+// Form a rounded, one-sided crown at the wall. The trunk, verge and
+// street-facing limbs keep their positions. Branches above the eaves
+// fan out again, as do the tips beyond the corner of the Beijing gate.
+function trimCrown(asset,e,wx,wz,start,pull,eaves=12,span=2,corner=false){
+ const k=e.k,c=Math.cos(e.root.rotation.y),s=Math.sin(e.root.rotation.y)
+ const ax=wx*c-wz*s,az=wx*s+wz*c
+ const ready=asset.plants?.get(e.root.id)
+ const cached=ready?.trim?preparedCrown(asset,ready):null,src=asset.geometry
+ const g=cached?.geometry||new src.constructor(),p=cached?g.attributes.position:src.attributes.position.clone()
+ const normal=src.attributes.normal,n=cached?g.attributes.normal:new p.constructor(new Int8Array(p.count*3),3,true)
+ if(!cached){g.attributes={...src.attributes,position:p,normal:n};g.setIndex(src.index)}
+ const clamp=t=>Math.max(0,Math.min(1,t)),fall=t=>1-t*t*(3-2*t)
+ function bend(x,y,z,i){
+  const h=y*k,d=(ax*x+az*z)*k-start
+  const t=clamp((h-eaves)/span),v=corner?clamp(((-az*x+ax*z)*k+.8)/1.5):0
+  if(h<=1.6||d<=0||t===1||v===1){
+   if(i===undefined)return [x,y,z]
+   n.setXYZ(i,normal.getX(i),normal.getY(i),normal.getZ(i));return
+  }
+  const a=fall(t),b=fall(v),f=pull*d*d/(d+.28),shift=f*a*b/k
+  x-=ax*shift;y+=.08*shift;z-=az*shift
+  if(i===undefined)return [x,y,z]
+  p.setXYZ(i,x,y,z)
+  // Inverse transpose of the local bend preserves the baked leaf normals.
+  const du=pull*d*(d+.56)*a*b/((d+.28)*(d+.28))
+  const dv=-f*a*6*v*(1-v)/1.5,dh=-f*b*6*t*(1-t)/span
+  let nx=normal.getX(i),ny=normal.getY(i),nz=normal.getZ(i)
+  const q=(.08*ny-ax*nx-az*nz)/(1-du+.08*dh)
+  nx-=q*(ax*du-az*dv);ny-=q*dh;nz-=q*(az*du+ax*dv)
+  const len=Math.hypot(nx,ny,nz)||1
+  n.setXYZ(i,nx/len,ny/len,nz/len)
+ }
+ if(!cached){
+  for(let i=0;i<p.count;i++)bend(p.getX(i),p.getY(i),p.getZ(i),i)
+  g.computeBoundingBox();g.computeBoundingSphere()
+ }
+ const bounds=[g.boundingBox.min.toArray(),g.boundingBox.max.toArray()]
+ const trimTip=([x,y,z,ref])=>[...bend(x,y,z),ref]
+ g.userData={...src.userData,boundary:bounds,crownLift:0,trimTip}
+ return {...asset,geometry:g,bounds}
+}
+function updateModel(entry,name,priority){
+ if(entry.need===name)return;
+ entry.need=name;
+ if(!name)return;
+ fetchBlock(name,priority).then(asset=>{
+  if(entry.need!==name)return;
+  let copy=entry[name];
+  if(!copy){
+   copy=make(streetCanopy(asset,entry),entry.building?.h)
+   const plant=asset.plants?.get(entry.root.id)
+   if(plant){copy.userData.profile=plant.profile;asset.plants.delete(entry.root.id)}
+   entry[name]=copy
+  }
+  const sameCrown=!!entry.page&&!!entry.canopy
+  if(entry.page)entry.root.remove(entry.page);
+  entry.page=copy;entry.root.add(copy);entry.active=name;copy.userData.rise(entry.rise);entry.shown=true;Bay.View?.relight(sameCrown)
+ }).catch(()=>{
+  if(entry.need!==name)return;
+  entry.need='';
+  if(name===entry.canopy&&!failed.has(entry.kind)){updateModel(entry,entry.kind,priority);return}
+  if(!failed.has(entry.kind+'!')){failed.set(entry.kind+'!',true);Bay.toast('有一处模型没能打开，可从「作品」直接阅读。')}})
+}
+function cull(x,z,width,city){
+ // Orthographic projection makes apparent size a function of the lens,
+ // not distance to the player. On phones 'width' can include extra height.
+ const v=Bay.View,span=v?.baseW?v.w:width;
+ const scale=Math.min(103,Math.max(56,(v?.width||1440)/16));
+ const street=(v?.baseW||44.68)*1.17;
+ // A canopy beyond the frame can still shade visible paving in low sun.
+ const sun=Bay.Climate?.sunOffset,inv=sun&&v?.sun?.intensity>0?1/Math.max(1,sun.y-1):0
+ const dx=inv?sun.x*inv:0,dz=inv?sun.z*inv:0
+ const offset=v?.camera?(v.camera.top+v.camera.bottom)*.5/v.eye.y:0
+ const hw=(v?.w||width)*.5,hh=(v?.h||width)*.5/(v?.eye?.y||1)
+ const du=dx*.809-dz*.588,dv=dx*.588+dz*.809
+ // The animated lens crosses many off-screen boundaries between two
+ // settled views. Stream the candidate trees in strips during the flight.
+ const flying=!!(Bay.UI?.changingView&&v?.sun?.intensity>0&&!Bay.Outing?.active)
+ const cu=x*.809-z*.588,cv=x*.588+z*.809-offset,step=32
+ const l=Math.floor((cu-hw)/step)*step,r=Math.ceil((cu+hw)/step)*step
+ const a=Math.floor((cv-hh)/step)*step,b=Math.ceil((cv+hh)/step)*step
+ for(const e of instances){
+  const d=Math.hypot(e.x-x,e.z-z)-e.radius;
+  const front=e.x*.0+(e.x-x)*.588+(e.z-z)*.809;
+  const reach=Math.max(22,width*.92)+(e.building?Math.min(e.building.h*1.52,77):7);
+  const shield=width<86&&e.building&&e.city!==city&&front>14&&e.building.h>12;
+  let visible=!shield&&d<reach&&front<width*.72+e.radius+9;
+  if((!visible||flying)&&e.canopy&&v?.eye){
+   const u=(e.x-x)*.809-(e.z-z)*.588,depth=front+offset
+   // Conservative height incl. raised street crowns, measured from the fitted GLBs.
+   const h=e.kind==='bamboo'?5.7*e.k:e.kind==='ginkgo'?9.4*e.k:e.kind.startsWith('willow')?12:10.6*e.k
+   const pad=5.4*e.k+4.8
+   if(flying)visible=u+cu-Math.max(du,0)*h<r+pad&&u+cu-Math.min(du,0)*h>l-pad&&
+     depth+cv-Math.max(dv,1.49)*h<b+pad&&depth+cv-Math.min(dv,0)*h>a-pad
+   else visible=Math.abs(u-du*h*.5)<hw+pad+Math.abs(du)*h*.5&&
+     depth<hh+pad+Math.max(dv,1.49)*h&&depth>-hh-pad+Math.min(dv,0)*h
+  }
+  if(visible&&!e.root.visible&&e.canopy&&e.page&&v?.sun?.intensity>0)v.relight?.()
+  e.root.visible=visible;
+  let name='';
+  if(visible&&e.rise>0||e.building&&d<width+14){
+   name=e.kind;
+   if(e.building?.far&&(width>118||d>(e.active===name?27:23)))name+='-d'
+   if(e.canopy&&span>street&&!failed.has(e.canopy)){
+    const limit=Math.min(125,Math.max(1.17*street,scale*e.spread));
+    if(span>limit*(e.need===e.canopy?.852:1))name=e.canopy
+   }
+  }
+  if(name&&!failed.has(name))updateModel(e,name,d<11)
+ }
+}
+function raise(e,v){
+ if(!e||e.rise===v)return;e.rise=v;e.page?.userData.rise(v)
+}
+// A kiosk directly in front of the visitor should read as a whole, light
+// foreground plane. A transparent depth prepass keeps just the nearest
+// surface, so the counter, rear face and roof do not pile up in the glass.
+function coverLayer(page,spill=.68,tree=false){
+ const [body,signs]=page.children,solid=body.material
+ const mask=new T.MeshBasicMaterial({transparent:true,side:T.DoubleSide,colorWrite:false,depthWrite:true})
+ // Keep wind deformation identical in the depth and colour passes.
+ if(tree){
+  mask.onBeforeCompile=body.customDepthMaterial.onBeforeCompile
+  mask.customProgramCacheKey=()=>body.customDepthMaterial.customProgramCacheKey()+'-foliage-shape-1'
+ }
+ mask.forceSinglePass=true
+ const pre=new T.Mesh(body.geometry,mask)
+ pre.raycast=()=>{};pre.name='前景深度';pre.visible=false
+ pre.renderOrder=3;page.add(pre)
+ const soft=solid.clone()
+ soft.transparent=true;soft.forceSinglePass=true;soft.depthWrite=false
+ soft.onBeforeCompile=function(s,r){
+  solid.onBeforeCompile.call(this,s,r)
+  s.fragmentShader=s.fragmentShader.replace(
+   /if\(along>\.72\)\{[^}]+\}/,
+   tree?'if(along>.2){float margin=avatarEdge(delta-bayEye*along);diffuseColor.a*=mix(1.,.032+.968*smoothstep(-.075,2.31,margin),1.-smoothstep(.455,.915,opacity));}':
+   'if(along>.2){float edge=avatarEdge(delta-bayEye*along);float fill=smoothstep(.05,2.7,edge);diffuseColor.a*=mix(1.,fill,1.-smoothstep(.32,.83,opacity));}'
+  )
+ }
+ soft.customProgramCacheKey=()=>solid.customProgramCacheKey()+(tree?'-tree-front-1':'-street-front-1')
+ const plates=signs.children.map(sign=>{
+  const old=sign.material,m=old.clone()
+  m.transparent=true;m.depthWrite=false;sign.renderOrder=5
+  return {sign,old,m}
+ })
+ let last=0
+ return fade=>{
+  if(!last&&!fade)return
+  last=fade
+  pre.visible=fade>0
+  body.renderOrder=fade?4:0
+  soft.opacity=1-spill*fade
+  body.material=fade?soft:solid
+  for(const {sign,old,m} of plates){sign.material=fade?m:old;m.opacity=1-fade}
+ }
+}
+const fadedKinds=new Set(['H6','H7','X4','X5','X6','A3','A4'])
+// Fade a foreground tree as one crown instead of punching a round opening
+// through the leaves. Sample its projected profile once, in the fixed camera
+// basis. The same cached profile works as the player moves or the lens zooms.
+function crownProfile(e,eye){
+ const page=e.page,attr=page.children[0].geometry.getAttribute('position')
+ const ax=eye.x,az=eye.z,l=Math.hypot(ax,az),sx=az/l,sz=-ax/l
+ const bands=[],yaw=e.root.rotation.y,c=Math.cos(yaw)*e.k,s=Math.sin(yaw)*e.k
+ for(let i=0;i<attr.count;i++){
+  const x=c*attr.getX(i)+s*attr.getZ(i),z=c*attr.getZ(i)-s*attr.getX(i)
+  const u=sx*x+sz*z,d=sx*z-sz*x,v=attr.getY(i)*e.k*l-eye.y*d
+  const k=Math.floor(v/.52)
+  const bin=bands[k]||(bands[k]={left:Infinity,right:-Infinity,front:-Infinity,v:k*.52+.26})
+  bin.left=Math.min(bin.left,u);bin.right=Math.max(bin.right,u);bin.front=Math.max(bin.front,d)
+ }
+ return Object.values(bands)
+}
+function softenTrees(player,eye,width){
+ const focus=common.bayFocus.value,l=Math.hypot(eye.x,eye.z)
+ const sx=eye.z/l,sz=-eye.x/l,w=common.bayWidth.value
+ const level=Bay.smooth(110,65,width)
+ for(const e of Bay.View.plantings||[]){
+  if(!e.canopy||!e.page||!e.root.visible)continue
+  const tag=e.page.userData,dx=focus.x-e.x,dz=focus.z-e.z
+  const u=sx*dx+sz*dz,d=sx*dz-sz*dx
+  let shade=0
+  if(level>0&&e.rise>.999&&!Bay.state.opening&&d<e.radius&&d>-(e.k*18+6)&&Math.abs(u)<e.radius+3.4){
+   const v=focus.y*l-eye.y*d
+   const profile=tag.profile||(tag.profile=crownProfile(e,eye))
+   let margin=Infinity
+   for(const b of profile){
+    if(b.front<d+.03)continue
+    const side=Math.max(b.left-u,u-b.right,0),up=Math.max(0,Math.abs(v-b.v)-1.17)
+    const edge=Math.sqrt(side*side+up*up)-w
+    margin=Math.min(margin,Math.max(edge,(d+.74-b.front)*1.5))
+   }
+   shade=level*Bay.smooth(1.17,-.23,margin)
+  }
+  if(shade>.001&&!tag.waft)tag.waft=coverLayer(e.page,.565,true)
+  if(tag.waft)tag.waft(shade>.001?shade:0)
+ }
+}
+function foreground(player,eye){
+ if(!Bay.View?.buildings)return
+ const focus=common.bayFocus.value,width=Bay.View.w||40
+ softenTrees(player,eye,width)
+ for(const e of Bay.View.buildings.values()){
+  if(!e.page||!e.root.visible||!e.building)continue
+  const b=e.building
+  const headland=e.kind==='H4'||e.kind==='H3'
+  if(!fadedKinds.has(e.kind)&&!headland)continue
+  let amount=0
+  if(e.rise>.999&&!Bay.state.opening&&width<89){
+   const [l,n,r,s]=b.aabb
+   const entry=Math.max(0,(l-focus.x)/eye.x,(n-focus.z)/eye.z)
+   const exit=Math.min((r-focus.x)/eye.x,(s-focus.z)/eye.z)
+   const overlap=Math.min((exit-entry)*.65,b.h-(player.altitude||0)*.65-entry*eye.y,exit*.6-.2)
+   const a=Math.min(1,Math.max(0,(overlap+1.45)/2.02))
+   amount=a*a*(3-2*a)*Math.min(1,(89-width)/29)
+  }
+  if(headland){
+   const h=Bay.Outing?.active==='lake'?Bay.smooth(123,94,width):0
+   const near=Bay.smooth(111,76,width)*Bay.smooth(6,-1,player.z)*Bay.smooth(26,44,player.x+(e.kind==='H4'?26:0))*(1-Bay.smooth(e.kind==='H4'?48:79,e.kind==='H4'?60:86,player.x))
+   amount=Math.max(amount,near,h)
+   if(e.kind==='H3'&&h===0&&player.z>1)amount=0
+  }
+  if(amount>.001&&!e.page.userData.cover)e.page.userData.cover=coverLayer(e.page,headland?1:.68)
+  e.page.userData.cover?.(amount>.001?amount:0)
+ }
+}
+
+// Collect only identical rigid meshes after the pose and world matrices have
+// settled. Originals stay in the graph for picking, collision, LOD and albums.
+let drawnScene
+function installDrawGroups(view){
+ const scene=view.scene
+ if(!scene||scene===drawnScene)return
+ drawnScene=scene
+ const layer=new T.Group(),active=[],byGeometry=new Map()
+ layer.name='街景 · 同形实例';layer.visible=false;scene.add(layer)
+ const clip=new T.Frustum(),pv=new T.Matrix4()
+ let cam
+ function collect(o,tree=false){
+  if(!o.isMesh||!o.visible||!o.layers.test(cam.layers)||!o.material.visible||o.material.transparent||o.renderOrder!==0)return
+  if(!tree&&(o.material!==Bay.Cast.cloth||o.isInstancedMesh||o.isSkinnedMesh||o.castShadow||o.geometry.attributes.position.usage===T.DynamicDrawUsage))return
+  if(o.frustumCulled&&!clip.intersectsObject(o))return
+  const m=o.matrixWorld,a=m.elements
+  // Instanced normals support orthogonal axes with non-uniform scale.
+  // A joint with shear falls through to its original inverse transpose.
+  if(!tree&&(Math.abs(a[0]*a[4]+a[1]*a[5]+a[2]*a[6])>1e-6||
+     Math.abs(a[0]*a[8]+a[1]*a[9]+a[2]*a[10])>1e-6||
+     Math.abs(a[4]*a[8]+a[5]*a[9]+a[6]*a[10])>1e-6))return
+  const mirrored=!tree&&m.determinant()<0
+  const id=o.geometry.id*8+(tree?4:0)+(o.receiveShadow?2:0)+(mirrored?1:0)
+  let bin=byGeometry.get(id)
+  if(!bin){
+   bin={items:[],masks:[],mirrored,tree,mesh:null}
+   byGeometry.set(id,bin)
+  }
+  if(!bin.items.length)active.push(bin)
+  bin.items.push(o)
+ }
+ const rigid=o=>collect(o,false)
+ function submit(bin){
+  const {items,masks,mirrored,tree}=bin,n=items.length
+  if(n<2)return
+  const first=items[0]
+  let mesh=bin.mesh
+  if(!mesh||mesh.instanceMatrix.count<n){
+   if(mesh){layer.remove(mesh);mesh.dispose()}
+   mesh=bin.mesh=new T.InstancedMesh(first.geometry,first.material,Math.max(8,T.MathUtils.ceilPowerOfTwo(n)))
+   mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
+   mesh.receiveShadow=first.receiveShadow;mesh.frustumCulled=false
+   mesh.name=tree?'同形 · 林木':'同形 · 街坊'
+   // Three adjusts front-face winding for a mirrored object, not for
+   // individual instances. Keep every instance positively oriented.
+   mesh.scale.x=mirrored?-1:1
+   mesh.updateMatrix();mesh.matrixWorld.copy(mesh.matrix)
+   mesh.matrixAutoUpdate=false;mesh.matrixWorldAutoUpdate=false
+   layer.add(mesh)
+  }
+  mesh.visible=true;mesh.count=n
+  const values=mesh.instanceMatrix.array
+  for(let i=0;i<n;i++){
+   const o=items[i],dst=i*16
+   o.matrixWorld.toArray(values,dst)
+   if(mirrored)for(let k=dst;k<dst+16;k+=4)values[k]=-values[k]
+   masks[i]=o.layers.mask;o.layers.mask=0
+  }
+  mesh.instanceMatrix.needsUpdate=true
+ }
+ // The bevels of a long embankment, the side of the Longjing ridge and
+ // leafy roofs can be well off screen while their enclosing sphere still
+ // crosses a corner. Cache the exact two support intervals of static
+ // geometry in the fixed lens axes, amortizing scans across frames.
+ const strips=[],trimmed=[],saved=[],support=new WeakMap(),mv=new T.Matrix4()
+ const inspect=o=>{
+  if(!o.isMesh||o.isInstancedMesh||o.isSkinnedMesh||!o.frustumCulled)return
+  const g=o.geometry,p=g?.attributes?.position
+  if(!p||p.isInterleavedBufferAttribute||p.itemSize!==3||p.normalized||p.usage!==T.StaticDrawUsage)return
+  if((g.index?.count??p.count)>8100)strips.push(o)
+ }
+ for(const group of view.town.children){
+  if(group===Bay.Longjing?.root||group===Bay.Hutong?.root||group.name==='杭州 · 西湖春水'||group.name==='杭州 · 湖岸花境')group.traverse(inspect)
+  else if(/^(石驳 · |岸草 |竹篱)/.test(group.name))inspect(group)
+ }
+ let credit=0
+ function beyondLens(o){
+  const p=o.geometry.attributes.position
+  const a=mv.multiplyMatrices(cam.matrixWorldInverse,o.matrixWorld).elements
+  let q=support.get(o)
+  if(!q||q.attr!==p||q.version!==p.version||
+   Math.abs(a[0]-q.xx)+Math.abs(a[4]-q.xy)+Math.abs(a[8]-q.xz)+
+   Math.abs(a[1]-q.yx)+Math.abs(a[5]-q.yy)+Math.abs(a[9]-q.yz)>1e-8){
+   if(!credit)return false
+   q={attr:p,version:p.version,start:0,xx:a[0],xy:a[4],xz:a[8],yx:a[1],yy:a[5],yz:a[9],l:Infinity,r:-Infinity,b:Infinity,t:-Infinity}
+   support.set(o,q)
+  }
+  if(q.start<p.count){
+   if(!credit)return false
+   const end=Math.min(p.count,q.start+credit),v=p.array
+   credit-=end-q.start
+   let {l,r,b,t,xx,xy,xz,yx,yy,yz}=q
+   for(let i=3*q.start;i<3*end;i+=3){
+    const x=v[i],y=v[i+1],z=v[i+2],u=x*xx+y*xy+z*xz,w=x*yx+y*yy+z*yz
+    l=Math.min(l,u);r=Math.max(r,u);b=Math.min(b,w);t=Math.max(t,w)
+   }
+   q.start=end;q.l=l;q.r=r;q.b=b;q.t=t
+   if(end<p.count)return false
+  }
+  // Gust and shader sway are <0.35 m. Allow a full metre for edge detail.
+  return q.r+a[12]<cam.left-1||q.l+a[12]>cam.right+1||
+   q.t+a[13]<cam.bottom-1||q.b+a[13]>cam.top+1
+ }
+ function trim(o,shadow){
+  if(!o.visible||!o.layers.test(cam.layers)||o.material.transparent||!clip.intersectsObject(o))return
+  for(let p=o.parent;p;p=p.parent)if(!p.visible)return
+  if(!beyondLens(o)||shadow&&o.castShadow&&shadow.intersectsObject(o))return
+  trimmed.push(o);saved.push(o.layers.mask);o.layers.mask=0
+ }
+ function trimScenery(shadow){
+  if(!cam.isOrthographicCamera||cam.zoom!==1||cam.view?.enabled)return
+  credit=20000
+  for(const mesh of strips)trim(mesh,shadow)
+  for(const e of view.buildings.values())if(e.root.visible&&e.page?.visible&&e.rise===1)trim(e.page.children[0],shadow)
+ }
+
+ function restore(){
+  for(let i=0;i<trimmed.length;i++)trimmed[i].layers.mask=saved[i]
+  trimmed.length=0;saved.length=0
+  for(const bin of active){
+   const {items,masks,mesh}=bin
+   if(items.length>1)for(let i=0;i<items.length;i++)items[i].layers.mask=masks[i]
+   if(mesh)mesh.visible=false
+   items.length=0
+  }
+  layer.visible=false;active.length=0
+ }
+ const before=scene.onBeforeRender,after=scene.onAfterRender
+ scene.onBeforeRender=function(renderer,s,camera,...tail){
+  before.call(this,renderer,s,camera,...tail)
+  if(active.length||trimmed.length)restore()
+  if(camera!==view.camera||Bay.state.opening||!view.town.visible)return
+  Bay.Understory?.fitBeds?.(camera)
+  cam=camera;clip.setFromProjectionMatrix(pv.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse))
+  const people=Bay.Life
+  if(people){
+   for(const c of people.locals)c.root.traverseVisible(rigid)
+   for(const b of people.birds)b.root.traverseVisible(rigid)
+  }
+  // Preserve the complete independent shadow pass (including off-screen
+  // trees) whenever it is dirty. The other frames reuse the baked map.
+  let shadow=null
+  if(renderer.shadowMap.enabled&&(renderer.shadowMap.autoUpdate||renderer.shadowMap.needsUpdate)&&view.sun.castShadow){
+   view.sun.shadow.updateMatrices(view.sun)
+   shadow=view.sun.shadow.getFrustum()
+  }
+  trimScenery(shadow)
+  for(const e of view.plantings){
+   if(!e.root.visible||!e.page?.visible||e.rise!==1)continue
+   const body=e.page.children[0]
+   if(shadow&&body.castShadow&&shadow.intersectsObject(body))continue
+   collect(body,true)
+  }
+  layer.visible=active.length>0
+  for(const bin of active)submit(bin)
+ }
+ scene.onAfterRender=function(renderer,s,camera,...tail){
+  if(camera===view.camera&&(active.length||trimmed.length))restore()
+  after.call(this,renderer,s,camera,...tail)
+ }
+}
+
+function wind(t,player,eye){
+ if(Bay.View?.scene!==drawnScene)installDrawGroups(Bay.View)
+ common.bayTime.value=t;common.bayWind.value=Bay.settings.reduced?0:1;
+ common.bayEye.value.copy(eye);common.bayFocus.value.set(player.x,1.74+(player.altitude||0)-.37*(player.sit||0),player.z)
+ common.bayWidth.value=.895+.23*(player.ride||0)+.94*(player.cycle||0)+.115*(player.jump?1:0)
+ foreground(player,eye)
+}
+Bay.Models={receive,fetchBlock,install,instances,cull,wind,common,reveal,unpack,failed,loaded:catalog,make,raise,queue};
+})();

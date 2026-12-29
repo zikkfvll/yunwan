@@ -1,0 +1,96 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <defs>
+    <clipPath id="a-clip">
+      <path d="M84 26h88l58 58v94H26V84Z"/>
+    </clipPath>
+    <mask id="a-carve" maskUnits="userSpaceOnUse">
+      <rect width="256" height="256" fill="#fff"/>
+      <!-- Organic hand-stamped border nicks -->
+      <path d="M104 14l5 4M236 106l-5 5M210 212l-5-4M18 134l5-4" stroke="#000" stroke-width="2.6" stroke-linecap="round"/>
+      <!-- Bamboo culm carved node joints & sheen -->
+      <path d="M51 74h14M51 100h14M51 126h14M191 74h14M191 100h14M191 126h14" stroke="#000" stroke-width="3" stroke-linecap="round"/>
+      <path d="M58 58v84M198 58v84" stroke="#000" stroke-width="2" stroke-linecap="round"/>
+      <!-- Carved bridge stone arch opening + stone arch ring -->
+      <path d="M98 164a30 22 0 0 1 60 0Z" fill="#000"/>
+      <path d="M93 163a35 26 0 0 1 70 0" fill="none" stroke="#000" stroke-width="2"/>
+      <!-- Carved window on hillside bamboo-garden cottage -->
+      <rect x="87" y="102" width="12" height="10" rx="1.5" fill="#000"/>
+      <path d="M107 104h8M107 110h8" stroke="#000" stroke-width="2.2" stroke-linecap="round"/>
+    </mask>
+  </defs>
+
+  <!-- Deep Bamboo Green Ink (#1c4f3b) -->
+  <g fill="none" stroke="#1c4f3b" stroke-linecap="round" stroke-linejoin="round" mask="url(#a-carve)">
+    <!-- Outer perforated octagonal postage dots -->
+    <path d="M77 7h102l70 70v102l-70 70H77L7 179V77Z" stroke-width="3.6" stroke-dasharray="1.5 8.8"/>
+    <!-- Main hand-carved octagonal city crest frame -->
+    <path d="M80 16h96l64 64v96l-64 64H80l-64-64V80Z" stroke-width="5.2"/>
+    <!-- Inner fine octagonal border -->
+    <path d="M84 25h88l59 59v88l-59 59H84l-59-59V84Z" stroke-width="2"/>
+    <!-- Lower city cartouche divider bar -->
+    <path d="M36 182h184" stroke-width="2.6"/>
+
+    <!-- SCENIC VISTA: Anji Bamboo Sea, Terraced Tea Slopes, Cottage & Bamboo Creek Bridge -->
+    <g clip-path="url(#a-clip)">
+      <!-- Sun/mist disc clearly above misty hills -->
+      <circle cx="154" cy="48" r="9.5" stroke-width="2.5"/>
+      <!-- Distant misty mountain ridge -->
+      <path d="M28 98c28-24 54-30 80-14 24-18 52-20 84-4l36 20" stroke-width="2.6"/>
+      <path d="M102 68c16-12 36-13 56-3" stroke-width="1.8" opacity="0.68"/>
+
+      <!-- Terraced Anji tea slopes -->
+      <path d="M62 122c34-9 68-9 108 4 14 4 24 4 36 0" stroke-width="2.2"/>
+      <path d="M58 134c40-11 82-8 140 4" stroke-width="2.2"/>
+      <path d="M74 112c34-5 70-4 108 8" stroke-width="1.6" opacity="0.72"/>
+
+      <!-- Cozy hillside bamboo-garden cottage -->
+      <path d="M75 96l26-14 26 14Z" fill="#1c4f3b" stroke="none"/>
+      <rect x="81" y="96" width="40" height="22" fill="#1c4f3b" stroke="none"/>
+
+      <!-- Flanking Tall Anji Bamboo Stalks positioned cleanly inside octagon -->
+      <rect x="53" y="54" width="10.5" height="92" fill="#1c4f3b" stroke="none"/>
+      <rect x="192.5" y="54" width="10.5" height="92" fill="#1c4f3b" stroke="none"/>
+      <!-- Left bamboo leaves -->
+      <g fill="#1c4f3b" stroke="none">
+        <path d="M63 66c14-12 28-14 38-8-10 10-24 14-38 8Z"/>
+        <path d="M63 80c13-4 24 2 32 9-13 4-24-2-32-9Z"/>
+        <path d="M53 84c-9-9-14-18-13-27 11 5 16 16 13 27Z"/>
+      </g>
+      <!-- Right bamboo leaves -->
+      <g fill="#1c4f3b" stroke="none">
+        <path d="M193 66c-14-12-28-14-38-8 10 10 24 14 38 8Z"/>
+        <path d="M193 80c-13-4-24 2-32 9 13 4 24-2 32-9Z"/>
+        <path d="M203 84c9-9 14-18 13-27-11 5-16 16-13 27Z"/>
+      </g>
+
+      <!-- FOREGROUND: Bamboo Creek Bridge (竹溪桥) -->
+      <path d="M62 138q66-14 132 0" stroke-width="2.6"/>
+      <path d="M76 135v10M102 132v10M128 131v10M154 132v10M180 135v10" stroke-width="2.2"/>
+      <path d="M40 146q88-16 176 0v18H40Z" fill="#1c4f3b" stroke="none"/>
+
+      <!-- Creek ripples below bridge + tiny drifting bamboo leaf -->
+      <path d="M44 170c20-4 38 4 58 0s38-4 58 0 34 4 52 0" stroke-width="2.4"/>
+      <path d="M74 177h36M142 177h38" stroke-width="1.8" opacity="0.75"/>
+      <path d="M122 158c6-4 13-3 17 1-5 4-12 4-17-1Z" fill="#1c4f3b" stroke="none"/>
+    </g>
+  </g>
+
+  <!-- LOWER CARTOUCHE: Hand-carved city name「安吉」+ postal wave ticks -->
+  <g fill="none" stroke="#1c4f3b" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M62 203q6-4 12 0t12 0M62 211q6-4 12 0t12 0" stroke-width="2"/>
+    <path d="M170 203q6-4 12 0t12 0M170 211q6-4 12 0t12 0" stroke-width="2"/>
+
+    <!-- 安 -->
+    <path d="M109 193v4" stroke-width="3.2"/>
+    <path d="M98 201v-3.5h22v3.5" stroke-width="3"/>
+    <path d="M96 207.5h26" stroke-width="3"/>
+    <path d="M108 202l-5 10.5 14 6.5" stroke-width="3"/>
+    <path d="M115 207.5c-2 6-8 10.5-17 12.5" stroke-width="3"/>
+
+    <!-- 吉 -->
+    <path d="M135 199.5h24" stroke-width="3"/>
+    <path d="M147 193.5v12" stroke-width="3"/>
+    <path d="M139 205.5h16" stroke-width="3"/>
+    <rect x="139" y="210.5" width="16" height="9" rx="1" stroke-width="3"/>
+  </g>
+</svg>

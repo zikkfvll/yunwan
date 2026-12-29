@@ -1,0 +1,91 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <defs>
+    <clipPath id="n3-clip">
+      <circle cx="128" cy="128" r="88"/>
+    </clipPath>
+    <mask id="n3-carve" maskUnits="userSpaceOnUse">
+      <rect width="256" height="256" fill="#fff"/>
+      <!-- Organic hand-stamped border nicks -->
+      <path d="M48 54l5 4M204 42l-4 6M238 142l-6 2M20 154l6-3" stroke="#000" stroke-width="2.6" stroke-linecap="round"/>
+      <!-- Carve luminous cream-white Labrador silhouette + crisp 4px woodblock glow halo separating dog from tree shade -->
+      <path d="M72 178c-12-8-14-26-4-38 8-10 22-14 40-16 8-1 14-8 18-17 5-11 16-17 29-16 14 1 24 8 28 18 4 3 10 5 12 10 2 6-2 13-10 15-6 2-11 3-14 6-2 6 0 14 4 20 8 2 18 4 21 10 2 5-2 10-9 10h-34c-6 0-12-2-16-6-10 4-24 6-40 6-10 0-19-1-25-2Z" fill="#000" stroke="#000" stroke-width="7" stroke-linejoin="round"/>
+      <!-- Carve halo around resting Labrador tail too -->
+      <path d="M66 164c-14 0-22 8-18 15 3 5 12 6 24 1" fill="none" stroke="#000" stroke-width="9" stroke-linecap="round"/>
+    </mask>
+    <mask id="n3-ear-carve" maskUnits="userSpaceOnUse">
+      <rect width="256" height="256" fill="#fff"/>
+      <path d="M140 113c-4 6-5 13-3 20" stroke="#000" stroke-width="2.4" stroke-linecap="round"/>
+    </mask>
+  </defs>
+
+  <!-- Deep West Lake Teal Ink (#164c5c) -->
+  <g fill="none" stroke="#164c5c" stroke-linecap="round" stroke-linejoin="round" mask="url(#n3-carve)">
+    <!-- Outer round postmark frame -->
+    <circle cx="128" cy="128" r="114" stroke-width="5.2"/>
+    <!-- Middle beaded postmark ring -->
+    <path d="M161 225.5A103 103 0 1 0 95 225.5" stroke-width="2.6" stroke-dasharray="2.4 7.4"/>
+    <!-- Inner scene aperture ring -->
+    <circle cx="128" cy="128" r="91" stroke-width="2.2"/>
+
+    <g clip-path="url(#n3-clip)">
+      <!-- SHADED WILLOW-TREE CANOPY BACKDROP -->
+      <g stroke-width="2.1" opacity="0.65">
+        <path d="M46 116h164M42 126h172M40 136h174M40 146h174M42 156h170M46 166h164M54 176h150"/>
+      </g>
+
+      <!-- Graceful West Lake drooping willow branches from top arch -->
+      <path d="M38 56c34-12 72-12 106-2 26 8 52 6 72-4" stroke-width="3.8"/>
+      <path d="M62 52c-4 28-8 54-4 82" stroke-width="2.4"/>
+      <path d="M84 48c-2 26-4 50 0 74" stroke-width="2.4"/>
+      <path d="M108 46c-2 24-2 46 2 62" stroke-width="2.2"/>
+      <path d="M134 50c2 18 2 30 0 40" stroke-width="2.2"/>
+      <path d="M164 56c4 14 6 24 4 36" stroke-width="2.2"/>
+      <path d="M190 54c4 22 4 46 0 70" stroke-width="2.4"/>
+      <g fill="#164c5c" stroke="none">
+        <ellipse cx="55" cy="76" rx="3.2" ry="8" transform="rotate(24 55 76)"/>
+        <ellipse cx="66" cy="96" rx="3.2" ry="8" transform="rotate(-22 66 96)"/>
+        <ellipse cx="78" cy="70" rx="3.2" ry="8" transform="rotate(20 78 70)"/>
+        <ellipse cx="89" cy="88" rx="3.2" ry="8" transform="rotate(-24 89 88)"/>
+        <ellipse cx="102" cy="68" rx="3.2" ry="8" transform="rotate(18 102 68)"/>
+        <ellipse cx="114" cy="82" rx="3" ry="7.5" transform="rotate(-18 114 82)"/>
+        <ellipse cx="139" cy="68" rx="3" ry="7.5" transform="rotate(-20 139 68)"/>
+        <ellipse cx="169" cy="73" rx="3.2" ry="8" transform="rotate(-18 169 73)"/>
+        <ellipse cx="185" cy="82" rx="3.2" ry="8" transform="rotate(22 185 82)"/>
+        <ellipse cx="195" cy="102" rx="3.2" ry="8" transform="rotate(-20 195 102)"/>
+      </g>
+
+      <!-- Ground tree-shade grass & lakeside stone ledge below 五零 -->
+      <path d="M44 185h168" stroke-width="3.2"/>
+      <path d="M58 194h48M124 194h72M76 202h98" stroke-width="2"/>
+      <path d="M62 184l-4-9M66 184l2-10M192 184l4-9M188 184l-2-8" stroke-width="2.2"/>
+    </g>
+  </g>
+
+  <!-- UNMASKED HERO: White Labrador 五零 (crisp woodcut contours over luminous cream coat) -->
+  <g fill="none" stroke="#164c5c" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M72 178c-12-8-14-26-4-38 8-10 22-14 40-16 8-1 14-8 18-17 5-11 16-17 29-16 14 1 24 8 28 18 4 3 10 5 12 10 2 6-2 13-10 15-6 2-11 3-14 6-2 6 0 14 4 20 8 2 18 4 21 10 2 5-2 10-9 10h-34c-6 0-12-2-16-6-10 4-24 6-40 6-10 0-19-1-25-2Z" stroke-width="4.2"/>
+    <path d="M66 164c-14 0-22 8-18 15 3 5 12 6 24 1" stroke-width="3.6"/>
+    <path d="M84 156c10-6 24-4 32 6 4 6 3 14-2 18" stroke-width="3"/>
+    <path d="M142 150c2 10 4 20 12 24M164 176h18M174 170v8M183 171v7" stroke-width="3"/>
+    <path d="M150 140c-6 6-8 14-6 22" stroke-width="2.4"/>
+
+    <!-- Labrador floppy ear with subtle woodcut highlight fold -->
+    <path d="M148 106c-10 2-18 12-18 24 0 8 6 12 12 10 7-3 12-13 11-24 0-6-2-10-5-10Z" fill="#164c5c" stroke="none" mask="url(#n3-ear-carve)"/>
+    <!-- Broad Labrador nose -->
+    <path d="M190 116c4 0 7 3 6 7-1 4-6 5-10 3-3-2-3-7 0-9 1-1 2-1 4-1Z" fill="#164c5c" stroke="none"/>
+    <!-- Warm peaceful smiling eye & gentle muzzle line -->
+    <path d="M164 114q5-5 10 0" stroke-width="3.2"/>
+    <path d="M174 128c6 3 12 2 16-2" stroke-width="2.6"/>
+    <path d="M132 134c10 7 22 9 34 6" stroke-width="2.8" stroke-dasharray="5 3"/>
+
+    <!-- Restrained bottom stop code: ◆ H01 ◆ -->
+    <path d="M101 231l3.2-3.2 3.2 3.2-3.2 3.2Z" fill="#164c5c" stroke="none"/>
+    <path d="M151 231l3.2-3.2 3.2 3.2-3.2 3.2Z" fill="#164c5c" stroke="none"/>
+    <!-- H -->
+    <path d="M114 225.5v11M121.5 225.5v11M114 231h7.5" stroke-width="2.4"/>
+    <!-- 0 -->
+    <rect x="126.2" y="225.5" width="7.4" height="11" rx="3.7" stroke-width="2.4"/>
+    <!-- 1 -->
+    <path d="M138.8 227.8l2.5-2.3v11M138.6 236.5h5.4" stroke-width="2.4"/>
+  </g>
+</svg>

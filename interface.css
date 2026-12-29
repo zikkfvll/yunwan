@@ -1,0 +1,193 @@
+/* Stationery over the scene. Only the paper itself catches a pointer. */
+:root{--pad-x:max(17px,env(safe-area-inset-left));--pad-end:max(17px,env(safe-area-inset-right));--pad-y:max(17px,env(safe-area-inset-top));--pad-foot:calc(18px + env(safe-area-inset-bottom));--sand:#f2eddf;--board-shadow:0 3.5px 0 #cdc6b2,0 6px 3px #2c321e1a,0 10px 28px #192c2226}
+#hud,#markers{font-size:14px;line-height:1.46;color:#233d33}
+#hud{z-index:5}#markers{z-index:3}
+.dock-line,.dock{display:flex;align-items:center;gap:0}
+.dock{pointer-events:auto;background:#fffdf5;border-radius:16px;box-shadow:var(--board-shadow);font-weight:710}
+.dock-line{gap:10px}.dock-line>.dock{position:relative}
+.top-start,.top-end,.bottom-start,.bottom-end{position:absolute}
+.top-start,.top-end{top:var(--pad-y)}.top-start,.bottom-start{left:var(--pad-x)}
+.top-end,.bottom-end{right:var(--pad-end)}.bottom-start,.bottom-end{bottom:var(--pad-foot)}
+#hud button,#hud .dock-key{min-height:44px;border-radius:12px;font:inherit;font-weight:690;white-space:nowrap}
+#hud .dock-key{width:44px;min-width:44px;flex:none}
+#hud .dock-key svg{width:19px;height:19px;stroke-width:2.1}
+#hud .dock>i{height:17px;width:1px;background:#d6d8c9;flex:none;align-self:center;margin-inline:3px}
+#hud .dock:not(button){padding:2px}
+#hud .identity .bay-mark{display:inline-flex;align-items:center;white-space:nowrap;cursor:default;line-height:1.25;padding:0 10px 0 7px;gap:7px;font-size:17px;font-weight:800;letter-spacing:.045em}
+.bay-mark img{width:31px;height:31px;border-radius:10px}
+.bay-mark small{font-size:.84em;font-weight:630;letter-spacing:.025em;color:#52695e}
+.main-entries button:not(.dock-key){padding:0 16px}
+#hud .sound-key[aria-pressed=true]{color:var(--sea)}
+#hud .tools{flex-direction:column}
+#hud .zoom-box{flex-direction:column;padding:0;border-radius:13px}
+#hud .zoom-box i{width:22px;height:1px;margin:0}
+#hud .tools button svg,#hud #actionKey button{transition:scale .13s ease-out}
+#hud .tools button:active:not(:disabled) svg{scale:.83}
+#hud #actionKey button:active{scale:.96}
+#hud #booklet{padding:0 14px 0 9px;min-width:94px;gap:7px}
+#booklet svg{width:24px;height:28px;transform:rotate(-5deg)}
+#counter{font:800 12px/1.5 var(--sans);color:#966044;letter-spacing:.01em;font-variant-numeric:tabular-nums}
+#hud .utilities [data-page="help"] svg{stroke-width:2.8}
+#hud .utilities button{flex:none}
+#markers .pin{pointer-events:auto;position:absolute;top:0;left:0;height:44px;width:44px;display:grid;place-items:center;will-change:transform}
+.pin-shape{background:#fffdf4;color:#534b3c;border-radius:9px 9px 9px 3px;box-shadow:0 2px 0 #b7ad94,0 4px 10px #18251747;display:grid;place-items:center;width:27px;height:26px;position:relative;transition:scale .15s}
+.pin-shape svg{width:15px;height:15px;stroke-width:2.04}
+.pin-work .pin-shape,.pin-bridge .pin-shape{width:33px;height:31px;color:#fffdf6;background:#b9442b;box-shadow:0 2px 0 #87361e,0 6px 10px #18251742}
+.pin-work .pin-shape svg,.pin-bridge .pin-shape svg{width:18px;height:18px}
+.pin-bridge .pin-shape{background:#1b645b;box-shadow:0 2px 0 #103f39,0 5px 8px #18251738}
+.pin-star .pin-shape,.pin-food .pin-shape,.pin-paw .pin-shape{border-radius:50%;width:23px;height:23px;color:#664c2b;background:#fffbecf5}
+.pin-star .pin-shape{width:18px;height:18px;color:#fffcdf;background:#2e584ab8;box-shadow:0 2px 6px #1d372951}
+.pin-star svg{width:12px;height:12px;fill:#fff2c4;stroke-width:1.4}
+.pin.read .pin-shape:after{content:"";width:7px;height:7px;background:#248267;border:2px solid #fff9eb;border-radius:50%;position:absolute;top:-3px;right:-4px}
+.pin-tip{display:none;position:absolute;bottom:44px;width:max-content;max-width:164px;font-size:12px;font-weight:700;padding:7px 12px;border-radius:10px;background:var(--paper);box-shadow:var(--lift);color:var(--ink);text-align:center;pointer-events:none}
+.pin[data-tip=l] .pin-tip{left:0}.pin[data-tip=r] .pin-tip{right:0}
+.pin:focus-visible .pin-tip{display:block}
+#hud #actionKey{position:absolute;top:0;left:0;white-space:nowrap;padding:0;border-radius:13px;box-shadow:0 3px 0 #d2c8b5,0 6px 18px #24251332}
+#hud #actionKey button{padding:0 14px 0 7px;gap:9px;font-size:14px}
+#actionKey:after{content:"";position:absolute;width:11px;height:11px;background:#fffdf5;border-radius:0 0 2px;transform:rotate(45deg);bottom:-5px;left:calc(var(--tip,50%) - 5px);box-shadow:2px 2px 0 #d2c8b5;pointer-events:none}
+#actionKey.below:after{top:-5px;bottom:auto;border-radius:2px 0 0;box-shadow:none}
+#actionKey button+button{border-left:1px solid #ddd8c8}
+#actionKey kbd,.guide-keys kbd{display:inline-grid;place-items:center;background:#f2ecdf;border-radius:8px;min-width:27px;height:27px;padding:0 6px;box-shadow:0 2px 0 #d2c8b7;font:800 13px/1 var(--sans);color:var(--ink)}
+#hud #welcome{position:absolute;bottom:var(--pad-foot);left:50%;transform:translateX(-50%);padding:7px 3px 7px 11px;gap:8px;align-items:center;font-size:13px;font-weight:500;line-height:1.61;color:#55665b}
+#welcome img{width:35px}
+#welcome b{display:block;color:var(--ink);font-weight:750;font-size:15px}
+#hud #welcome .dock-key svg,#hud #speech .dock-key svg{width:16px}
+#hud #routeChip{position:absolute;top:var(--pad-y);left:50%;transform:translateX(-50%);gap:5px;font-size:13px;padding:0 0 0 16px}
+#routeChip button{height:44px;width:44px}#routeChip svg{height:16px;width:16px}
+#hud #speech{position:absolute;left:0;top:0;width:min(294px,calc(100vw - 22px));line-height:1.72;display:block;z-index:10;padding:8px 16px 15px;font-size:15px;font-weight:510}
+#speech>div,#speech footer{display:flex;align-items:center}
+#speech>div{justify-content:space-between;color:#617067;font-size:13px;margin:-3px -10px 0 0}
+#speech footer{gap:8px;margin-top:10px}#hud #speech footer button{flex:1;background:var(--deep);color:var(--paper);font-weight:650;font-size:14px;padding:0 9px}
+#hud #speech footer button+button{background:#efeadd;color:var(--deep)}
+#footmark{width:24px;height:14px;position:absolute;top:0;left:0;border:2px solid #fffbda;box-shadow:0 0 0 1px #20423b55,0 1px 0 #133d2c80;background:#fb723a75;border-radius:50%}
+#stick{position:absolute;width:90px;height:90px;border-radius:50%;transform:translate(-50%,-50%);border:2px solid #fffaf1b0;background:#2a483841;display:grid;place-items:center}
+#stick i{width:37px;height:37px;border:2px solid white;border-radius:50%;background:#fffdf5a3;box-shadow:0 3px 10px #13362c55}
+.mobile-motion,#hud .small{display:none}
+.mobile-motion button{touch-action:none;-webkit-touch-callout:none}
+body.is-reading #markers,body.is-reading #hud{visibility:hidden}
+body.less-motion *,body.less-motion *:before,body.less-motion *:after{scroll-behavior:auto!important;animation-duration:.001ms!important;transition-duration:.001ms!important}
+@media(hover:hover){
+ #hud button:not(:disabled):hover{background-color:#f2ecdf}
+ #hud button.dock:not(:disabled):hover{background-color:#fffaeb}
+ .pin:hover,.pin:focus-visible{z-index:20}.pin:hover .pin-tip{display:block}
+ .pin:hover .pin-shape{scale:1.16}
+}
+@media(max-width:950px){#hud #routeChip{top:auto;bottom:var(--pad-foot)}}
+@media(max-width:740px),(max-height:515px),(pointer:coarse){
+ :root{--pad-x:max(10px,env(safe-area-inset-left));--pad-end:max(10px,env(safe-area-inset-right));--pad-y:max(10px,env(safe-area-inset-top));--pad-foot:calc(12px + env(safe-area-inset-bottom))}
+ #hud .small{display:inline-flex}#hud .wide,#actionKey kbd{display:none}
+ #hud .dock{border-radius:14px}#hud .dock:not(button){padding:0}
+ #hud .identity .bay-mark{font-size:15px;padding:0 7px;gap:4px}
+ .bay-mark img{width:26px;height:26px}
+ #hud .dock>i{margin-inline:1px}
+ .main-entries button:not(.dock-key){padding:0 11px;font-size:13px}
+ #hud .main-entries button{min-width:44px}
+ #hud .tools{bottom:calc(var(--pad-foot) + 67px);gap:9px}
+ #hud .centre-key{display:none}
+ #hud .dock-line{gap:7px}
+ #hud #actionKey button{padding:0 14px}
+ #hud .mobile-motion{display:flex;align-items:center;position:absolute;right:var(--pad-end);bottom:var(--pad-foot);gap:8px}
+ #hud .mobile-motion button{flex-direction:column;gap:1px;pointer-events:auto;font-size:11px;width:54px;height:54px;background:#fffcf0ec;box-shadow:var(--board-shadow);border-radius:50%;line-height:1.25}
+ #hud .mobile-motion button[aria-pressed=true]{background:var(--deep);color:var(--paper)}
+ #hud #routeChip,#hud #welcome{top:calc(var(--pad-y) + 58px);bottom:auto}
+ #hud #welcome{font-size:12px;min-width:239px;gap:6px}
+ #hud #welcome b{font-size:14px}#welcome img{width:31px}
+ #hud #booklet{min-width:0;gap:4px;padding:0 10px 0 8px}#counter{font-size:11px}
+ #hud #actionKey{z-index:6}
+ #hud .pin-tip{display:none}
+}
+@media(max-width:359px){
+ #hud .identity .bay-mark{gap:2px;padding:0 6px 0 4px;font-size:14px}
+ #hud .main-entries button:not(.dock-key){padding:0 9px}
+ .bay-mark img{width:23px}
+}
+@media(max-height:455px){
+ #hud .tools{bottom:calc(var(--pad-foot) + 64px)}
+ #hud #routeChip,#hud #welcome{top:var(--pad-y);bottom:auto}
+ #welcome img{display:none}
+ #hud #welcome{min-width:180px;padding:4px 2px 4px 13px}
+ #hud #welcome b{font-size:13px}
+}
+@media(max-height:455px) and (max-width:585px){
+ #hud #routeChip,#hud #welcome{top:auto;bottom:var(--pad-foot)}
+ #hud #welcome{min-width:0;width:150px;font-size:11px}#hud #welcome b{font-size:11px}
+ #hud #welcome .small{display:none}
+}
+@media(max-height:336px){#hud .zoom-box{display:none}}
+/* A compact daylight dial and four map labels, at the same bearings as the roofs. */
+#hud #skyKey{color:#865024}
+#hud #skyPicker{display:block;position:absolute;left:var(--pad-x);top:calc(var(--pad-y) + 60px);padding:3px 12px 12px;width:min(293px,calc(100vw - 2 * var(--pad-x)));z-index:15;max-height:calc(100% - var(--pad-y) - 76px);overflow:auto;touch-action:pan-y}
+.sky-title,.sky-weather{display:flex;justify-content:space-between;align-items:center}
+.sky-title{margin:0 -8px 0 4px}.sky-title b{letter-spacing:.04em}
+.sky-hours{display:grid;grid-template-columns:repeat(4,1fr);gap:5px}
+#hud .sky-hours button,#hud .sky-weather button{background:#f3efdf;gap:5px;flex:1;font-size:13px}
+#hud .sky-hours button:first-child{grid-column:1/-1}
+#hud .sky-hours button:not(:first-child){flex-direction:column;min-height:61px;gap:4px}
+#hud #skyPicker svg{width:18px;height:18px}
+#hud .sky-weather{gap:5px;margin-top:10px;padding-top:10px;border-top:1px solid #e1dcc8}
+#hud #skyPicker button[aria-pressed=true]{background:#18544b;color:var(--paper)}
+#hud #skyPicker button[aria-pressed=false]:hover{background:#e8e3cc}
+#markers .island-name,#locate{position:absolute;top:0;left:0}
+.island-name{width:76px;height:44px;font:730 15px/1 var(--sans);letter-spacing:.14em;pointer-events:auto}
+.island-name span{position:relative;color:#153b33;background:#fffdf5;padding:9px 13px 9px 15px;border-radius:11px;box-shadow:0 2px 0 #c6b898,0 5px 12px #2d372733}
+.island-name span:after{content:"";position:absolute;width:10px;height:10px;bottom:-4px;left:calc(50% - 5px);border-radius:0 1px 2px;transform:rotate(45deg);background:inherit;box-shadow:2px 2px 0 #c6b898}
+.island-name.home span,.island-name:hover span{color:#fffced;background:#a43e24}
+#locate{border:2px solid #fffcdd;width:12px;height:12px;background:#df4b21;box-shadow:0 0 0 4px #fff1c27a,0 1px 5px #44240599;border-radius:50%;z-index:4}
+@media(max-width:740px),(max-height:515px),(pointer:coarse){
+ .island-name{width:54px;font-size:12px}
+ .island-name span{padding:7px 9px 7px 10px;border-radius:9px}
+ #hud #skyPicker{top:calc(var(--pad-y) + 54px)}
+ #hud .tools{bottom:calc(var(--pad-foot) + 70px)}
+ .wide-bay #hud .tools .centre-key{display:inline-flex;position:absolute;top:calc(100% + 12px)}
+ .wide-bay #hud .mobile-motion{display:none}
+}
+/* Keep the same fit-button target while freeing the southeast coast. */
+@media(max-width:480px) and (max-height:770px){
+ .wide-bay #hud .tools{width:44px}
+ .wide-bay #hud .zoom-box{align-self:flex-end;flex-direction:row}
+ .wide-bay #hud .zoom-box i{height:22px;width:1px}
+}
+@media(max-width:356px){
+ #hud #booklet{padding-inline:6px;gap:3px}
+ #hud #booklet svg{width:20px}
+ #hud .utilities>i{margin:0}
+ #hud .bottom-start{gap:5px}
+ #hud .mobile-motion{gap:6px}
+ #hud .mobile-motion button{width:50px;height:50px}
+}
+@media(max-width:309px){
+ #hud #booklet svg{display:none}
+ #hud #booklet{min-width:44px}
+ .bay-mark>span{line-height:1.13;text-align:center}
+ .bay-mark small{display:block}
+}
+@media(max-width:359px){
+ #hud #skyKey{min-width:44px;width:44px}
+ #hud .main-entries button:not(.dock-key){padding-inline:7px}
+}
+@media(max-height:385px){
+ #hud .tools .zoom-box{display:flex}
+ #hud .zoom-box button:not(.fit-key),#hud .zoom-box i{display:none}
+}
+@media(max-height:320px){
+ #hud #skyPicker{padding-bottom:7px}
+ #hud .sky-hours button:not(:first-child){min-height:48px}
+ #hud .sky-weather{margin-top:5px;padding-top:5px}
+}
+/* One locally mounted receiver. No panel or clock outside the laboratory. */
+#hud #window-trace{display:block;background:#1c433f;border-radius:5px;width:76px;height:24px;padding:1px;fill:initial;stroke:none;pointer-events:none}
+@media(max-width:480px),(max-height:515px){
+ #hud #actionKey:has(#window-trace) button{padding-inline:10px;gap:6px}
+ #hud #window-trace{width:61px;height:21px}
+}
+@media(max-width:348px){#hud #window-trace{width:48px}}
+@media(max-width:309px){#hud #window-trace{display:none}}
+
+#hud #outing{position:absolute;left:50%;bottom:var(--pad-foot);transform:translateX(-50%);z-index:11;flex-flow:row nowrap;white-space:nowrap;gap:4px;padding:4px;max-width:calc(100vw - 20px)}
+#outing>span{font-weight:710;font-size:13px;letter-spacing:.06em;margin:0 10px 0 13px;color:#596b60}
+#hud #outing button{font-size:14px;display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:0 13px;background:#eeece1}
+#hud #outing button:first-of-type{color:#fffdf5;background:var(--deep)}
+#outing kbd{border:1px solid currentColor;opacity:.76;border-radius:5px;padding:0 4px;font:600 11px/17px ui-monospace,monospace}
+.on-outing #hud .mobile-motion,.on-outing #hud #welcome,.on-outing #hud #actionKey{display:none}
+@media(max-width:850px),(max-height:505px){.on-outing #hud .bottom-start{display:none}#hud #outing{left:var(--pad-x,12px);right:auto;transform:none}#outing kbd{display:none}}
+@media(max-width:475px){#hud #outing>span{display:none}#hud #outing button{min-width:83px;padding-inline:12px}}

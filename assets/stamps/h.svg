@@ -1,0 +1,107 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <defs>
+    <clipPath id="h-clip">
+      <path d="M84 26h88l58 58v94H26V84Z"/>
+    </clipPath>
+    <mask id="h-carve" maskUnits="userSpaceOnUse">
+      <rect width="256" height="256" fill="#fff"/>
+      <!-- Organic hand-stamped border nicks -->
+      <path d="M150 14l-5 4M240 120l-5 4M48 214l5-4M17 110l5 4" stroke="#000" stroke-width="2.6" stroke-linecap="round"/>
+      <!-- Authentic Ming stone pagoda apertures: center circle + foreshortened side ovals (no face pareidolia!) -->
+      <circle cx="128" cy="112" r="4.6" fill="#000"/>
+      <ellipse cx="115" cy="112" rx="2.2" ry="4.4" fill="#000"/>
+      <ellipse cx="141" cy="112" rx="2.2" ry="4.4" fill="#000"/>
+      <!-- Carved architectural lotus collar bands separating roof, lantern belly, and pedestal -->
+      <path d="M107 97h42" stroke="#000" stroke-width="2.6" stroke-linecap="round"/>
+      <path d="M108 128h40" stroke="#000" stroke-width="2.6" stroke-linecap="round"/>
+      <!-- Sister pagodas: single glowing circular lantern hole + collar separation -->
+      <circle cx="76" cy="126" r="3.4" fill="#000"/>
+      <path d="M62 117h28M63 136h26" stroke="#000" stroke-width="2.2" stroke-linecap="round"/>
+      <circle cx="180" cy="126" r="3.4" fill="#000"/>
+      <path d="M166 117h28M167 136h26" stroke="#000" stroke-width="2.2" stroke-linecap="round"/>
+    </mask>
+  </defs>
+
+  <!-- Deep West Lake Teal Ink (#164c5c) -->
+  <g fill="none" stroke="#164c5c" stroke-linecap="round" stroke-linejoin="round" mask="url(#h-carve)">
+    <!-- Outer perforated octagonal postage dots -->
+    <path d="M77 7h102l70 70v102l-70 70H77L7 179V77Z" stroke-width="3.6" stroke-dasharray="1.5 8.8"/>
+    <!-- Main hand-carved octagonal city crest frame -->
+    <path d="M80 16h96l64 64v96l-64 64H80l-64-64V80Z" stroke-width="5.2"/>
+    <!-- Inner fine octagonal border -->
+    <path d="M84 25h88l59 59v88l-59 59H84l-59-59V84Z" stroke-width="2"/>
+    <!-- Lower city cartouche divider bar -->
+    <path d="M36 182h184" stroke-width="2.6"/>
+
+    <!-- SCENIC VISTA: West Lake Three Pools Mirroring the Moon (三潭印月), Willow & Full Moon -->
+    <g clip-path="url(#h-clip)">
+      <!-- Distant gentle West Lake misty hills -->
+      <path d="M28 118c24-18 48-22 72-12 18-10 38-12 56-4 22-14 48-14 72 6" stroke-width="2" opacity="0.65"/>
+
+      <!-- Full Moon shining in upper-right sky with subtle woodblock halo -->
+      <circle cx="172" cy="58" r="12.5" stroke-width="3.2"/>
+      <circle cx="172" cy="58" r="18.5" stroke-width="1.5" stroke-dasharray="3 6" opacity="0.72"/>
+
+      <!-- Sweeping Lakeside Weeping Willow Branches framing upper-left -->
+      <path d="M34 62c28-14 60-16 92-6" stroke-width="3.6"/>
+      <path d="M54 55c-4 22-4 44 0 64" stroke-width="2.2"/>
+      <path d="M74 51c-2 20-2 38 2 50" stroke-width="2.2"/>
+      <path d="M96 51c-1 16 0 28 3 38" stroke-width="2"/>
+      <g fill="#164c5c" stroke="none">
+        <ellipse cx="48" cy="76" rx="2.8" ry="7" transform="rotate(22 48 76)"/>
+        <ellipse cx="58" cy="94" rx="2.8" ry="7" transform="rotate(-22 58 94)"/>
+        <ellipse cx="69" cy="72" rx="2.8" ry="7" transform="rotate(18 69 72)"/>
+        <ellipse cx="80" cy="88" rx="2.6" ry="6.5" transform="rotate(-20 80 88)"/>
+        <ellipse cx="92" cy="68" rx="2.6" ry="6.5" transform="rotate(16 92 68)"/>
+      </g>
+
+      <!-- HERO: THREE STONE PAGODAS OF WEST LAKE (三潭印月) -->
+      <!-- Center Main Stone Pagoda (cx=128) -->
+      <path d="M128 58v13" stroke-width="3.4"/>
+      <circle cx="128" cy="70" r="4.5" fill="#164c5c" stroke="none"/>
+      <!-- Sweeping hexagonal canopy eaves -->
+      <path d="M101 96c11-6 20-14 27-23 7 9 16 17 27 23-12 3-42 3-54 0Z" fill="#164c5c" stroke="none"/>
+      <!-- Hollow spherical lantern belly -->
+      <ellipse cx="128" cy="112" rx="20" ry="15" fill="#164c5c" stroke="none"/>
+      <!-- Lotus pedestal rising from lake -->
+      <path d="M110 128h36l6 15h-48Z" fill="#164c5c" stroke="none"/>
+
+      <!-- Left Sister Stone Pagoda (cx=76) -->
+      <path d="M76 92v8" stroke-width="2.8"/>
+      <circle cx="76" cy="100" r="3.2" fill="#164c5c" stroke="none"/>
+      <path d="M58 116c7-4 13-10 18-15 5 5 11 11 18 15-8 2-28 2-36 0Z" fill="#164c5c" stroke="none"/>
+      <ellipse cx="76" cy="126" rx="13" ry="10" fill="#164c5c" stroke="none"/>
+      <path d="M64 137h24l4 9H60Z" fill="#164c5c" stroke="none"/>
+
+      <!-- Right Sister Stone Pagoda (cx=180) -->
+      <path d="M180 92v8" stroke-width="2.8"/>
+      <circle cx="180" cy="100" r="3.2" fill="#164c5c" stroke="none"/>
+      <path d="M162 116c7-4 13-10 18-15 5 5 11 11 18 15-8 2-28 2-36 0Z" fill="#164c5c" stroke="none"/>
+      <ellipse cx="180" cy="126" rx="13" ry="10" fill="#164c5c" stroke="none"/>
+      <path d="M168 137h24l4 9h-32Z" fill="#164c5c" stroke="none"/>
+
+      <!-- WEST LAKE RIPPLES & REFLECTED MOONS -->
+      <path d="M36 147c22-4 40 4 62 0s42-4 62 0 38 4 60 0" stroke-width="2.6"/>
+      <path d="M44 159c20-4 38 4 58 0s40-4 60 0 34 4 50 0" stroke-width="2.2"/>
+      <path d="M60 171h44M152 171h44" stroke-width="2"/>
+      <ellipse cx="128" cy="166" rx="11" ry="4.5" stroke-width="2.4"/>
+      <ellipse cx="76" cy="154" rx="7" ry="3" stroke-width="2"/>
+      <ellipse cx="180" cy="154" rx="7" ry="3" stroke-width="2"/>
+    </g>
+  </g>
+
+  <!-- LOWER CARTOUCHE: Hand-carved city name「杭州」+ postal wave ticks -->
+  <g fill="none" stroke="#164c5c" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M62 203q6-4 12 0t12 0M62 211q6-4 12 0t12 0" stroke-width="2"/>
+    <path d="M170 203q6-4 12 0t12 0M170 211q6-4 12 0t12 0" stroke-width="2"/>
+
+    <!-- 杭 -->
+    <path d="M96 202h10M101 194.5v25M101 203l-5 10M101 205l4 5" stroke-width="2.8"/>
+    <path d="M115.5 194.5v4M109 199.5h13M112 204v6.5c0 4.5-1.5 7.5-4.5 9.5M112 204h6.5v12.5c0 2 1 3 2.8 3h1.5" stroke-width="2.8"/>
+
+    <!-- 州 -->
+    <path d="M135.5 206l1.5 4.2M140.5 195.5v14.5c0 4.5-1.5 7.5-4 9.5" stroke-width="2.8"/>
+    <path d="M144 206l1.5 4.2M148.5 195.5v22" stroke-width="2.8"/>
+    <path d="M152 206l1.5 4.2M156.5 194.5v25" stroke-width="2.8"/>
+  </g>
+</svg>

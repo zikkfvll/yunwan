@@ -1,0 +1,85 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <defs>
+    <clipPath id="n6-clip">
+      <circle cx="128" cy="128" r="88"/>
+    </clipPath>
+    <mask id="n6-carve" maskUnits="userSpaceOnUse">
+      <rect width="256" height="256" fill="#fff"/>
+      <!-- Organic hand-stamped border nicks -->
+      <path d="M68 32l4 6M216 68l-6 4M236 164l-6-2M20 112l6 2" stroke="#000" stroke-width="2.6" stroke-linecap="round"/>
+      <!-- Carved crescent moon & stars in the nocturnal computer lab sky -->
+      <path d="M168 54a12 12 0 1 0 13 15 9.5 9.5 0 1 1-13-15Z" fill="#000"/>
+      <circle cx="84" cy="62" r="3" fill="#000"/>
+      <circle cx="116" cy="54" r="2.2" fill="#000"/>
+      <circle cx="140" cy="65" r="2.5" fill="#000"/>
+      <circle cx="192" cy="82" r="2.4" fill="#000"/>
+      <!-- Clean subtle night-window upper sash line well above monitors -->
+      <path d="M40 79h176" stroke="#000" stroke-width="1.8" opacity="0.75"/>
+
+      <!-- THREE LUMINOUS GLOWING MONITOR SCREENS carved cleanly to bright cream paper -->
+      <rect x="52" y="102" width="40" height="28" rx="3" fill="#000"/>
+      <rect x="108" y="96" width="42" height="32" rx="3" fill="#000"/>
+      <rect x="166" y="102" width="38" height="28" rx="3" fill="#000"/>
+      <!-- Subtle soft screen glow ticks cleanly below sash line -->
+      <path d="M72 91v5M129 85v5M185 91v5" stroke="#000" stroke-width="2.4" stroke-linecap="round"/>
+    </mask>
+  </defs>
+
+  <!-- Deep West Lake Teal Ink (#164c5c) -->
+  <g fill="none" stroke="#164c5c" stroke-linecap="round" stroke-linejoin="round" mask="url(#n6-carve)">
+    <!-- Outer round postmark frame -->
+    <circle cx="128" cy="128" r="114" stroke-width="5.2"/>
+    <!-- Middle beaded postmark ring -->
+    <path d="M161 225.5A103 103 0 1 0 95 225.5" stroke-width="2.6" stroke-dasharray="2.4 7.4"/>
+    <!-- Inner scene aperture ring -->
+    <circle cx="128" cy="128" r="91" stroke-width="2.2"/>
+
+    <g clip-path="url(#n6-clip)">
+      <!-- NOCTURNAL NIGHT LAB BACKDROP -->
+      <rect x="36" y="36" width="184" height="106" fill="#164c5c" stroke="none"/>
+
+      <!-- Monitor stands & keyboard silhouettes on lab desk -->
+      <path d="M72 138v9M58 147h28" stroke-width="3.6"/>
+      <path d="M129 138v9M114 147h30" stroke-width="3.6"/>
+      <path d="M185 138v9M172 147h26" stroke-width="3.6"/>
+
+      <!-- Lab desk tabletop -->
+      <path d="M40 151h176" stroke-width="4.4"/>
+      <path d="M44 157h168" stroke-width="1.8" opacity="0.7"/>
+
+      <!-- Left chair (neatly tucked in, quieter outline + solid small seat bar) -->
+      <rect x="60" y="164" width="26" height="14" rx="3" stroke-width="3.2"/>
+      <path d="M63 178h20M73 178v16M63 194h20" stroke-width="3.2"/>
+
+      <!-- FOREGROUND HERO: Pulled-back lab chair ("最后有把椅子轻轻往后挪了几厘米") -->
+      <g transform="rotate(8 148 182)">
+        <rect x="132" y="160" width="34" height="16" rx="4" fill="#164c5c" stroke="none"/>
+        <path d="M128 182h42" stroke-width="4"/>
+        <path d="M149 176v24M135 200h28" stroke-width="3.6"/>
+        <circle cx="135" cy="203" r="2.6" fill="#164c5c" stroke="none"/>
+        <circle cx="163" cy="203" r="2.6" fill="#164c5c" stroke="none"/>
+      </g>
+      <!-- Gentle nudged-back motion marks beside the chair -->
+      <path d="M112 176l8-2M114 184l8-2" stroke-width="2.4"/>
+    </g>
+  </g>
+
+  <!-- Unmasked crisp code lines inside the 3 glowing cream screens + restrained stop code ◆ H08 ◆ -->
+  <g fill="none" stroke="#164c5c" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M58 110h16M58 117h24M58 123h12" stroke-width="2.2"/>
+    <path d="M115 105h20M115 112h28M115 119h16" stroke-width="2.4"/>
+    <rect x="136" y="116.5" width="5" height="5" fill="#164c5c" stroke="none"/>
+    <path d="M172 110h18M172 117h22M172 123h14" stroke-width="2.2"/>
+
+    <!-- ◆ H08 ◆ -->
+    <path d="M101 231l3.2-3.2 3.2 3.2-3.2 3.2Z" fill="#164c5c" stroke="none"/>
+    <path d="M151 231l3.2-3.2 3.2 3.2-3.2 3.2Z" fill="#164c5c" stroke="none"/>
+    <!-- H -->
+    <path d="M114 225.5v11M121.5 225.5v11M114 231h7.5" stroke-width="2.4"/>
+    <!-- 0 -->
+    <rect x="126.2" y="225.5" width="7.4" height="11" rx="3.7" stroke-width="2.4"/>
+    <!-- 8 -->
+    <circle cx="141.2" cy="228.2" r="2.6" stroke-width="2.2"/>
+    <circle cx="141.2" cy="233.6" r="2.9" stroke-width="2.2"/>
+  </g>
+</svg>

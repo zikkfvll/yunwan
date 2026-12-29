@@ -1,0 +1,401 @@
+/* 童年饭票 · warm apricot-yellow meal ticket with vermilion double frame, side notches & tear stub */
+.meal-ticket{
+ --ml-paper:#f9eed0;
+ --ml-paper-deep:#f2e1b6;
+ --ml-paper-hi:#fdf6e3;
+ --ml-red:#b93e28;
+ --ml-red-soft:#c96348;
+ --ml-red-line:#b93e2852;
+ --ml-ink:#24352f;
+ --ml-muted:#655947;
+ --ml-crease:#8c42262e;
+ --ml-focus:#2675dc;
+ position:relative;
+ width:100%;
+ max-width:760px;
+ min-width:0;
+ margin-inline:auto;
+ isolation:isolate;
+ container:meal / inline-size;
+ color:var(--ml-ink);
+ font:500 14px/1.62 var(--sans,Manrope,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif);
+ text-align:left;
+ letter-spacing:normal;
+}
+.meal-ticket *{box-sizing:border-box}
+.meal-ticket [hidden]{display:none!important}
+.meal-ticket button{
+ font:inherit;
+ color:inherit;
+ border:0;
+ background:none;
+ margin:0;
+ padding:0;
+ cursor:pointer;
+ letter-spacing:normal;
+ touch-action:manipulation;
+ -webkit-tap-highlight-color:transparent;
+}
+.meal-ticket button:focus-visible{outline:3px solid var(--ml-focus);outline-offset:2px;position:relative;z-index:4}
+.meal-ticket button:disabled{cursor:default}
+.meal-ticket button>*{pointer-events:none}
+
+/* Outer ticket paper with true transparent left & right semicircular punch notches */
+.meal-sheet{
+ position:relative;
+ padding:14px 16px 12px;
+ border-radius:8px;
+ background:
+  radial-gradient(ellipse at 50% 0%,#fffaf0a8 0%,transparent 65%),
+  repeating-linear-gradient(-45deg,#b5894b08 0 2px,transparent 2px 7px),
+  linear-gradient(180deg,var(--ml-paper-hi) 0%,var(--ml-paper) 34%,var(--ml-paper-deep) 100%);
+ box-shadow:0 3px 0 #7b4e2222,0 12px 28px #2c1e0e22,0 1px 3px #2c1e0e14;
+ -webkit-mask-image:
+  radial-gradient(circle 11px at 0 54%,transparent 10.5px,#000 11px),
+  radial-gradient(circle 11px at 100% 54%,transparent 10.5px,#000 11px);
+ -webkit-mask-composite:source-in;
+ mask-image:
+  radial-gradient(circle 11px at 0 54%,transparent 10.5px,#000 11px),
+  radial-gradient(circle 11px at 100% 54%,transparent 10.5px,#000 11px);
+ mask-composite:intersect;
+}
+
+/* Vermilion double frame (outer solid + inner hairline) inset cleanly clear of side notches */
+.meal-frame{
+ position:relative;
+ border:2px solid var(--ml-red);
+ border-radius:4px;
+ padding:12px 13px 11px;
+ background:linear-gradient(180deg,#fffaf04d 0%,#f7e7bf26 100%);
+}
+.meal-frame::before{
+ content:"";
+ position:absolute;
+ inset:3px;
+ border:1px solid var(--ml-red-soft);
+ border-radius:2px;
+ pointer-events:none;
+ opacity:.72;
+}
+
+/* Header: tiny pause mark on left, always-available close button on right */
+.meal-head{
+ position:relative;
+ z-index:2;
+ display:flex;
+ align-items:center;
+ justify-content:space-between;
+ gap:8px;
+ margin:-4px -2px 6px;
+}
+.meal-mark{
+ display:inline-flex;
+ align-items:center;
+ gap:6px;
+ color:var(--ml-red);
+ font:700 12px/1 var(--serif,"Songti SC","STSong","Noto Serif CJK SC",serif);
+ letter-spacing:.14em;
+ opacity:.88;
+ user-select:none;
+}
+.meal-pause-glyph{
+ display:inline-flex;
+ align-items:center;
+ justify-content:center;
+ width:18px;
+ height:18px;
+ border:1px solid var(--ml-red-line);
+ border-radius:3px;
+ background:#fff9e89e;
+}
+.meal-pause-glyph svg{width:11px;height:11px;stroke:var(--ml-red);stroke-width:2.3;fill:none;stroke-linecap:round}
+.meal-x{
+ min-width:44px;
+ min-height:44px;
+ display:inline-flex;
+ align-items:center;
+ justify-content:center;
+ border-radius:8px;
+ color:var(--ml-muted);
+ margin:-8px -8px -8px 0;
+ transition:background-color .16s ease,color .16s ease;
+}
+.meal-x svg{width:18px;height:18px;stroke:currentColor;stroke-width:2;fill:none;stroke-linecap:round;stroke-linejoin:round}
+
+/* Selected ticket quote */
+.meal-quote{
+ position:relative;
+ z-index:2;
+ margin:0 0 10px;
+ padding:0 2px;
+ color:#232f2a;
+ font:700 clamp(15px,3.2cqi,18px)/1.58 var(--serif,"Songti SC","STSong","Noto Serif CJK SC",serif);
+ letter-spacing:.03em;
+ text-wrap:pretty;
+}
+
+/* Main ticket body: 3D mini-theater stage + paper dish tickets */
+.meal-body{
+ position:relative;
+ z-index:2;
+ display:grid;
+ gap:11px;
+ grid-template-columns:minmax(0,1fr);
+ align-items:start;
+}
+
+/* Stage window */
+.meal-stage{
+ position:relative;
+ width:100%;
+ aspect-ratio:16/10;
+ border-radius:6px;
+ overflow:hidden;
+ border:1px solid #c79c6366;
+ background:
+  radial-gradient(ellipse at 44% 38%,#fff9e6 0%,#f4e4bd 58%,#e7cfa0 100%);
+ box-shadow:inset 0 1px 0 #ffffffa8,inset 0 -8px 18px #96662c1c;
+ user-select:none;
+ -webkit-user-select:none;
+}
+.meal-stage::after{
+ content:"";
+ position:absolute;
+ inset:0;
+ pointer-events:none;
+ box-shadow:inset 0 0 0 1px #ffffff55;
+ border-radius:6px;
+}
+.meal-canvas,.meal-fallback{
+ position:absolute;
+ inset:0;
+ display:block;
+ width:100%;
+ height:100%;
+ border:0;
+ pointer-events:none;
+}
+.meal-canvas{visibility:hidden}
+
+/* Paper dish buttons (纸质菜票) */
+.meal-dishes{
+ display:grid;
+ grid-template-columns:repeat(2,minmax(0,1fr));
+ gap:10px;
+}
+.meal-dish{
+ position:relative;
+ display:flex;
+ flex-direction:column;
+ align-items:center;
+ justify-content:center;
+ gap:5px;
+ min-height:68px;
+ min-width:44px;
+ padding:9px 8px 11px;
+ border-radius:6px;
+ border:1.5px solid #c46848;
+ background:
+  linear-gradient(180deg,#fffaf0 0%,#faf0d4 100%);
+ box-shadow:
+  inset 0 0 0 2px #f9efd2,
+  inset 0 0 0 3px #c86f5038,
+  0 2px 0 #a35a3833;
+ color:#2b2c27;
+ text-align:center;
+ transition:transform .14s ease,box-shadow .16s ease,border-color .16s ease,background-color .16s ease;
+}
+.meal-dish-pic{
+ width:44px;
+ height:30px;
+ display:block;
+ flex:none;
+}
+.meal-dish-label{
+ font:700 15px/1.25 var(--serif,"Songti SC","STSong","Noto Serif CJK SC",serif);
+ letter-spacing:.08em;
+ color:#22342e;
+}
+/* Pressed shallow crease right below chosen dish name */
+.meal-crease{
+ width:56%;
+ height:3px;
+ border-radius:99px;
+ background:transparent;
+ box-shadow:none;
+ transform:scaleX(.25);
+ opacity:0;
+ transition:transform .2s ease,opacity .2s ease,background-color .2s ease,box-shadow .2s ease;
+}
+.meal-dish.meal-dish-picked{
+ border-color:var(--ml-red);
+ background:linear-gradient(180deg,#f5e4bc 0%,#f0daab 100%);
+ box-shadow:
+  inset 0 2px 4px #7f3b1e29,
+  inset 0 0 0 2px #f2dfba,
+  inset 0 0 0 3px #b93e286b;
+ transform:translateY(1px);
+}
+.meal-dish.meal-dish-picked .meal-dish-label{color:#8f2a18}
+.meal-dish.meal-dish-picked .meal-crease{
+ opacity:1;
+ transform:scaleX(1);
+ background:var(--ml-crease);
+ box-shadow:0 1px 0 #fff9ea99,inset 0 1px 1px #6a281047;
+}
+.meal-dish:disabled:not(.meal-dish-picked){
+ opacity:.58;
+ box-shadow:inset 0 0 0 2px #f8edd0,0 1px 0 #a35a381f;
+}
+.meal-dish:not(:disabled):active{
+ transform:translateY(2px);
+ box-shadow:inset 0 2px 4px #7f3b1e24,inset 0 0 0 2px #f5e6c3;
+}
+
+/* Perforated tear line (撕线) */
+.meal-tear{
+ position:relative;
+ z-index:2;
+ margin:12px -4px 9px;
+ border:0;
+ border-top:1.5px dashed #b9462b78;
+ height:0;
+}
+
+/* Bottom stub bar: status note + 「换一道」 + 「夹回护照」 */
+.meal-stub{
+ position:relative;
+ z-index:2;
+ display:flex;
+ align-items:center;
+ justify-content:space-between;
+ flex-wrap:wrap;
+ gap:8px 10px;
+ min-height:44px;
+}
+.meal-note{
+ flex:1 1 170px;
+ margin:0;
+ font-size:13px;
+ line-height:1.5;
+ color:var(--ml-muted);
+}
+.meal-note[data-state="done"]{
+ color:#58301d;
+ font-weight:600;
+}
+.meal-actions{
+ display:inline-flex;
+ align-items:center;
+ gap:8px;
+ margin-inline-start:auto;
+ flex-wrap:wrap;
+}
+.meal-btn{
+ min-height:44px;
+ min-width:44px;
+ padding:7px 13px;
+ border-radius:7px;
+ display:inline-flex;
+ align-items:center;
+ justify-content:center;
+ gap:6px;
+ font-size:13.5px;
+ font-weight:650;
+ line-height:1.3;
+ white-space:nowrap;
+ transition:background-color .15s ease,border-color .15s ease,transform .12s ease,color .15s ease;
+}
+.meal-btn svg{width:15px;height:15px;stroke:currentColor;stroke-width:2;fill:none;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.meal-btn-swap{
+ color:#8f2a18;
+ background:#fff8e6;
+ border:1.5px solid #c96a4a;
+ box-shadow:0 2px 0 #a34d302b;
+}
+.meal-btn-close{
+ color:#183e38;
+ background:#f3e5c2;
+ border:1px solid #baa57c;
+ box-shadow:0 2px 0 #7b664126;
+}
+.meal-btn:not(:disabled):active{transform:translateY(1px);box-shadow:none}
+
+.meal-live{
+ position:absolute!important;
+ overflow:hidden;
+ width:1px;
+ height:1px;
+ clip-path:inset(50%);
+ white-space:nowrap;
+}
+
+@media (hover:hover){
+ .meal-x:hover{background:#b93e2814;color:var(--ml-red)}
+ .meal-dish:not(:disabled):hover{
+  border-color:var(--ml-red);
+  background:linear-gradient(180deg,#fffdf5 0%,#fbf0d2 100%);
+  box-shadow:inset 0 0 0 2px #faf0d4,inset 0 0 0 3px #b93e2855,0 3px 0 #a35a383a;
+ }
+ .meal-btn-swap:not(:disabled):hover{background:#fffdf4;border-color:var(--ml-red)}
+ .meal-btn-close:not(:disabled):hover{background:#faf0d4;border-color:#9e875c;color:#143630}
+}
+
+/* Desktop 540–780px wide panel layout */
+@container meal (min-width:520px){
+ .meal-sheet{padding:16px 20px 14px}
+ .meal-frame{padding:14px 16px 12px}
+ .meal-quote{margin-bottom:12px;font-size:18px}
+ .meal-body{
+  grid-template-columns:minmax(0,1.62fr) minmax(154px,1fr);
+  gap:14px;
+  align-items:stretch;
+ }
+ .meal-dishes{
+  grid-template-columns:1fr;
+  gap:11px;
+  align-content:center;
+ }
+ .meal-dish{
+  min-height:86px;
+  padding:11px 12px 12px;
+  gap:6px;
+ }
+ .meal-dish-pic{width:52px;height:34px}
+ .meal-dish-label{font-size:16px}
+ .meal-tear{margin:14px -4px 10px}
+ .meal-note{font-size:13.5px}
+ .meal-btn{font-size:14px;padding:8px 15px}
+}
+
+/* Very narrow mobile drawers (< 335px) */
+@container meal (max-width:335px){
+ .meal-sheet{padding:11px 12px 10px}
+ .meal-frame{padding:10px 10px 9px}
+ .meal-quote{font-size:14.5px;margin-bottom:8px}
+ .meal-dishes{gap:8px}
+ .meal-dish{min-height:60px;padding:7px 6px 9px}
+ .meal-dish-label{font-size:14px}
+ .meal-btn{padding:7px 10px;font-size:13px}
+}
+
+@media (prefers-reduced-motion:reduce){
+ .meal-ticket *,
+ .meal-ticket *::before,
+ .meal-ticket *::after{
+  transition-duration:.01ms!important;
+  animation-duration:.01ms!important;
+ }
+}
+.meal-ticket[data-reduced="true"] *,
+.meal-ticket[data-reduced="true"] *::before,
+.meal-ticket[data-reduced="true"] *::after{
+ transition-duration:.01ms!important;
+ animation-duration:.01ms!important;
+}
+
+@media (forced-colors:active){
+ .meal-sheet{-webkit-mask-image:none;mask-image:none}
+ .meal-frame,.meal-dish,.meal-btn{border:1px solid ButtonText}
+ .meal-dish.meal-dish-picked{outline:2px solid Highlight}
+}

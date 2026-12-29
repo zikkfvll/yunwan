@@ -1,0 +1,91 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <defs>
+    <clipPath id="b-clip">
+      <path d="M84 26h88l58 58v94H26V84Z"/>
+    </clipPath>
+    <mask id="b-carve" maskUnits="userSpaceOnUse">
+      <rect width="256" height="256" fill="#fff"/>
+      <!-- Organic hand-stamped border nicks -->
+      <path d="M112 14l5 4M240 132l-5 4M198 220l-5-4M17 118l5 4" stroke="#000" stroke-width="2.6" stroke-linecap="round"/>
+      <!-- Luminous semicircular arched gateway opening ("城台的券洞透出另一片天光") -->
+      <path d="M108 176v-26a20 22 0 0 1 40 0v26Z" fill="#000"/>
+      <!-- Carved upper tower colonnade openings between pillars -->
+      <rect x="92" y="102" width="12" height="16" rx="1.5" fill="#000"/>
+      <rect x="112" y="102" width="12" height="16" rx="1.5" fill="#000"/>
+      <rect x="132" y="102" width="12" height="16" rx="1.5" fill="#000"/>
+      <rect x="152" y="102" width="12" height="16" rx="1.5" fill="#000"/>
+      <!-- Carved horizontal cornice & brick courses on city terrace -->
+      <path d="M74 134h108" stroke="#000" stroke-width="2.8" stroke-linecap="round"/>
+      <path d="M76 148h24M156 148h24M74 162h26M156 162h26" stroke="#000" stroke-width="2.2" stroke-linecap="round"/>
+      <!-- Carved roof ridge lines -->
+      <path d="M96 76h64" stroke="#000" stroke-width="2.4" stroke-linecap="round"/>
+      <path d="M74 96h108" stroke="#000" stroke-width="2.4" stroke-linecap="round"/>
+      <!-- Carved fan veins aligned with left & right rotated ginkgo leaves -->
+      <path d="M48 158l-5-13M48 158l5-13" transform="rotate(-12 48 150)" stroke="#000" stroke-width="1.9" stroke-linecap="round"/>
+      <path d="M208 158l-5-13M208 158l5-13" transform="rotate(12 208 150)" stroke="#000" stroke-width="1.9" stroke-linecap="round"/>
+    </mask>
+  </defs>
+
+  <!-- Deep Cinnabar Vermilion Ink (#9b3522) -->
+  <g fill="none" stroke="#9b3522" stroke-linecap="round" stroke-linejoin="round" mask="url(#b-carve)">
+    <!-- Outer perforated octagonal postage dots -->
+    <path d="M77 7h102l70 70v102l-70 70H77L7 179V77Z" stroke-width="3.6" stroke-dasharray="1.5 8.8"/>
+    <!-- Main hand-carved octagonal city crest frame -->
+    <path d="M80 16h96l64 64v96l-64 64H80l-64-64V80Z" stroke-width="5.2"/>
+    <!-- Inner fine octagonal border -->
+    <path d="M84 25h88l59 59v88l-59 59H84l-59-59V84Z" stroke-width="2"/>
+    <!-- Lower city cartouche divider bar -->
+    <path d="M36 182h184" stroke-width="2.6"/>
+
+    <!-- SCENIC VISTA: Beijing Drum Tower / Red Gate Pavilion, Hutong Pigeons & Autumn Ginkgo -->
+    <g clip-path="url(#b-clip)">
+      <!-- Gliding hutong pigeons across the autumn sky -->
+      <path d="M62 60c7-8 16-8 22 0 7-8 16-8 22 0" stroke-width="2.8"/>
+      <path d="M150 48c6-7 13-7 18 0 6-7 13-7 18 0" stroke-width="2.6"/>
+      <path d="M180 68c5-5 10-5 14 0 5-5 10-5 14 0" stroke-width="2.2"/>
+
+      <!-- HERO: Stately Beijing Drum Tower with upturned flying eaves (飞檐翘角) -->
+      <path d="M98 58h60" stroke-width="4"/>
+      <!-- Upper hip-and-gable roof with upturned corners -->
+      <path d="M98 58c-6 12-18 18-30 19 4 4 10 5 16 4h88c6 1 12 0 16-4-12-1-24-7-30-19Z" fill="#9b3522" stroke="none"/>
+      <!-- Mid lower eave layer with upturned corners -->
+      <path d="M54 97c12-1 22-8 28-16h92c6 8 16 15 28 16-4 4-10 4-16 3H70c-6 1-12 1-16-3Z" fill="#9b3522" stroke="none"/>
+      <!-- Upper tower hall with colonnade -->
+      <rect x="82" y="99" width="92" height="25" fill="#9b3522" stroke="none"/>
+      <!-- Battered Red City Terrace (城台) with luminous arched gateway -->
+      <path d="M72 124h112l8 52H64Z" fill="#9b3522" stroke="none"/>
+
+      <!-- TRUE FAN-SHAPED AUTUMN GINKGO LEAVES flanking the gate -->
+      <!-- Left fan-shaped ginkgo leaf -->
+      <g transform="rotate(-12 48 150)">
+        <path d="M48 158L31 141c4-7 11-10 15-7l2 6 2-6c4-3 11 0 15 7Z" fill="#9b3522" stroke="none"/>
+        <path d="M48 158v10" stroke-width="2.4"/>
+      </g>
+      <!-- Right fan-shaped ginkgo leaf -->
+      <g transform="rotate(12 208 150)">
+        <path d="M208 158l-17-17c4-7 11-10 15-7l2 6 2-6c4-3 11 0 15 7Z" fill="#9b3522" stroke="none"/>
+        <path d="M208 158v10" stroke-width="2.4"/>
+      </g>
+
+      <!-- Base courtyard stone paving line -->
+      <path d="M36 176h184" stroke-width="2.6"/>
+    </g>
+  </g>
+
+  <!-- Distant sunlit horizon visible through luminous archway + city name「北京」 -->
+  <g fill="none" stroke="#9b3522" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M128 145v7M119 152l4 3M137 152l-4 3" stroke-width="1.8" opacity="0.82"/>
+
+    <path d="M62 203q6-4 12 0t12 0M62 211q6-4 12 0t12 0" stroke-width="2"/>
+    <path d="M170 203q6-4 12 0t12 0M170 211q6-4 12 0t12 0" stroke-width="2"/>
+
+    <!-- 北 -->
+    <path d="M97 204h8M105 194.5v20M96 216.5l10.5-4" stroke-width="3"/>
+    <path d="M120.5 201.5l-9 4.5M111.5 194.5v19.5c0 3 1.8 4 4.8 4h5v-3.5" stroke-width="3"/>
+
+    <!-- 京 -->
+    <path d="M147 193.5v3.5M135 198h24" stroke-width="3"/>
+    <rect x="140" y="202.5" width="14" height="7" rx="1" stroke-width="2.8"/>
+    <path d="M147 209.5v10.5l-3-2M139.5 213.5l-3.5 5M154.5 213.5l3.5 5" stroke-width="2.8"/>
+  </g>
+</svg>

@@ -1,0 +1,2606 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light">
+<meta name="theme-color" content="#fffdf6">
+<meta name="referrer" content="no-referrer">
+<meta name="description" content="云湾 · 橘粉的四城邮册静态作品索引。无脚本、可离线直读与 A4 打印，收录四项作品完整说明与图注、关于我、经历、七封信、票文与四城导览。">
+<title>云湾 · 橘粉作品索引（四城邮册无脚本版）</title>
+<link rel="icon" href="assets/mark.svg" type="image/svg+xml">
+<style>
+@font-face {
+  font-family: "Manrope";
+  src: url("assets/type/Manrope.ttf") format("truetype");
+  font-weight: 200 800;
+  font-display: swap;
+}
+
+:root {
+  --bg: #edeae0;
+  --paper: #fffdf6;
+  --warm: #f5f0e2;
+  --warm-2: #efe9d7;
+  --ink: #183e38;
+  --deep: #14423d;
+  --muted: #50675e;
+  --line: #d3d8c7;
+  --line-strong: #b8c2af;
+  --accent: #a83c20;
+  --accent-soft: #c34d2c;
+  --sea: #21796f;
+  --meal-paper: #f9eed0;
+  --meal-paper-hi: #fdf6e4;
+  --meal-red: #b23a24;
+  --sans: "Manrope", "PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
+  --serif: "Songti SC", "STSong", "Noto Serif CJK SC", "Source Han Serif SC", "SimSun", serif;
+  --mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace;
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+html {
+  max-width: 100%;
+  overflow-x: clip;
+  scroll-behavior: smooth;
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  max-width: 100%;
+  overflow-x: clip;
+  background: var(--bg);
+  color: var(--ink);
+  font: 400 15px/1.76 var(--sans);
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+}
+
+img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+
+a {
+  color: var(--deep);
+  text-decoration-color: #9cb0a6;
+  text-underline-offset: 0.2em;
+  transition: color 0.14s ease, border-color 0.14s ease, background-color 0.14s ease;
+}
+
+a:hover {
+  color: var(--accent);
+  text-decoration-color: var(--accent);
+}
+
+a:focus-visible {
+  outline: 2.5px solid #2468bd;
+  outline-offset: 2px;
+  border-radius: 3px;
+}
+
+h1, h2, h3, p, blockquote, figure, ul, ol, pre {
+  margin: 0;
+}
+
+.skip-link {
+  position: absolute;
+  left: -9999px;
+  top: 8px;
+  z-index: 100;
+  padding: 10px 14px;
+  background: var(--deep);
+  color: var(--paper);
+  border-radius: 6px;
+  font-size: 14px;
+  text-decoration: none;
+}
+
+.skip-link:focus {
+  left: 12px;
+}
+
+/* Outer philatelic album sheet */
+.album-shell {
+  width: 100%;
+  max-width: 960px;
+  margin: 24px auto 40px;
+  padding: 36px 40px 44px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  box-shadow: 0 2px 0 #2c493314, 0 18px 44px #18322912;
+  position: relative;
+}
+
+.album-shell::before {
+  content: "";
+  position: absolute;
+  inset: 9px;
+  border: 1px solid #e6e8da;
+  border-radius: 3px;
+  pointer-events: none;
+}
+
+/* Masthead */
+.masthead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px 24px;
+  padding-bottom: 22px;
+  border-bottom: 2px solid var(--deep);
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
+}
+
+.brand-mark {
+  width: 54px;
+  height: 54px;
+  flex: none;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  box-shadow: 0 2px 6px #183e3814;
+}
+
+.brand-kicker {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  color: var(--muted);
+  margin-bottom: 3px;
+}
+
+.brand h1 {
+  font: 700 clamp(24px, 3.2vw, 32px)/1.22 var(--serif);
+  color: var(--deep);
+  letter-spacing: 0.04em;
+}
+
+.brand-sub {
+  margin-top: 4px;
+  font-size: 13.5px;
+  color: var(--muted);
+}
+
+.masthead-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.primary-return {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 40px;
+  padding: 8px 16px;
+  border-radius: 6px;
+  background: var(--deep);
+  color: var(--paper);
+  font-size: 13.5px;
+  font-weight: 600;
+  text-decoration: none;
+  border: 1px solid var(--deep);
+}
+
+.primary-return:hover {
+  background: #1d574f;
+  color: var(--paper);
+  border-color: #1d574f;
+}
+
+.folio-meta-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  padding: 10px 0 22px;
+  border-bottom: 1px dashed var(--line-strong);
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.folio-meta-strip strong {
+  color: var(--deep);
+  font-weight: 600;
+}
+
+/* Section kickers */
+.section-kicker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  margin: 26px 0 14px;
+}
+
+.kicker-label {
+  font: 700 13px/1.3 var(--sans);
+  letter-spacing: 0.1em;
+  color: var(--deep);
+}
+
+.kicker-rule {
+  flex: 1 1 48px;
+  height: 1px;
+  background: var(--line);
+}
+
+.kicker-meta {
+  font-size: 12px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+/* Stamp TOC */
+.toc-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.toc-stamp {
+  display: flex;
+  align-items: flex-start;
+  gap: 13px;
+  padding: 13px 14px;
+  background: var(--warm);
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--city-ink, var(--deep));
+  border-radius: 5px;
+  text-decoration: none;
+  color: var(--ink);
+  min-width: 0;
+}
+
+.toc-stamp:hover {
+  background: var(--city-tint, var(--warm-2));
+  border-color: var(--city-ink, var(--deep));
+  color: var(--ink);
+}
+
+.toc-stamp-frame {
+  flex: none;
+  width: 66px;
+  height: 66px;
+  padding: 4px;
+  background: var(--paper);
+  border: 1px dashed var(--line-strong);
+  border-radius: 4px;
+  display: grid;
+  place-items: center;
+}
+
+.toc-stamp-frame img {
+  width: 56px;
+  height: 56px;
+}
+
+.toc-stamp-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.toc-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.code-tag {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 3px;
+  background: var(--city-ink, var(--deep));
+  color: var(--paper);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  line-height: 1.45;
+}
+
+.toc-title {
+  font: 700 17px/1.35 var(--serif);
+  color: var(--deep);
+}
+
+.toc-role {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.toc-question {
+  margin-top: 2px;
+  font-size: 13px;
+  color: var(--ink);
+}
+
+.appendix-nav {
+  margin-top: 12px;
+  padding: 10px 14px;
+  background: #faf7ee;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  font-size: 13px;
+}
+
+.appendix-nav-label {
+  font-weight: 700;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+  padding-right: 4px;
+}
+
+.appendix-nav a {
+  text-decoration: none;
+  padding: 2px 0;
+  border-bottom: 1px solid transparent;
+}
+
+.appendix-nav a:hover {
+  border-bottom-color: var(--accent);
+}
+
+.code-inline {
+  font-family: var(--mono);
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+/* Main works list */
+.works-stream {
+  margin-top: 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 32px;
+}
+
+.work-folio {
+  padding: 26px 28px 22px;
+  background: var(--paper);
+  border: 1px solid var(--line-strong);
+  border-top: 4px solid var(--city-ink, var(--deep));
+  border-radius: 5px;
+  scroll-margin-top: 18px;
+}
+
+.work-folio:target,
+.appendix-block:target,
+.letter-card:target {
+  box-shadow: 0 0 0 3px #c34d2c38;
+  border-color: var(--accent-soft);
+}
+
+.work-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px 24px;
+  padding-bottom: 18px;
+  border-bottom: 1px dashed var(--line-strong);
+}
+
+.work-head-text {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.work-kicker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.folio-badge {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 3px;
+  background: var(--city-ink, var(--deep));
+  color: var(--paper);
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
+.stop-badge {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 3px;
+  background: var(--city-tint, var(--warm));
+  color: var(--city-ink, var(--deep));
+  border: 1px solid var(--line);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.work-head h2 {
+  font: 700 clamp(22px, 2.8vw, 27px)/1.28 var(--serif);
+  color: var(--deep);
+  letter-spacing: 0.02em;
+}
+
+.work-role {
+  margin-top: 5px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.work-question {
+  margin-top: 12px;
+  padding: 6px 0 6px 13px;
+  border-left: 3px solid var(--city-ink, var(--accent));
+  font: 600 16.5px/1.55 var(--serif);
+  color: var(--ink);
+}
+
+.work-stamp-col {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.stamp-mount {
+  padding: 8px 8px 6px;
+  background: #faf7ee;
+  border: 1px dashed var(--line-strong);
+  border-radius: 4px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.stamp-mount img {
+  width: 78px;
+  height: 78px;
+}
+
+.stamp-code {
+  font-family: var(--mono);
+  font-size: 10.5px;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+}
+
+.scene-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 5px 10px;
+  border-radius: 4px;
+  border: 1px solid var(--line-strong);
+  background: var(--warm);
+  color: var(--deep);
+  font-size: 12px;
+  font-weight: 600;
+  text-decoration: none;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.scene-link:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--paper);
+}
+
+.work-intro {
+  margin-top: 18px;
+  padding: 14px 16px;
+  background: var(--warm);
+  border-radius: 4px;
+  font-size: 15px;
+  line-height: 1.8;
+}
+
+.work-intro p + p {
+  margin-top: 9px;
+}
+
+.work-sections {
+  margin-top: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.work-section {
+  min-width: 0;
+}
+
+.work-section h3 {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font: 700 16.5px/1.45 var(--serif);
+  color: var(--deep);
+  margin-bottom: 7px;
+}
+
+.sec-no {
+  font-family: var(--sans);
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--city-ink, var(--accent));
+  letter-spacing: 0.04em;
+  flex: none;
+}
+
+.work-section p {
+  line-height: 1.82;
+  overflow-wrap: anywhere;
+}
+
+.work-section p + p {
+  margin-top: 8px;
+}
+
+.work-section.is-boundary {
+  padding: 13px 15px;
+  background: #faf6eb;
+  border: 1px solid #dfd7c2;
+  border-left: 3px solid var(--accent);
+  border-radius: 4px;
+}
+
+.work-caption {
+  margin-top: 18px;
+  padding: 11px 14px;
+  background: #f4f7f3;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 12px;
+  font-size: 13.5px;
+  color: var(--muted);
+}
+
+.caption-tag {
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--deep);
+  padding: 1px 7px;
+  background: var(--paper);
+  border: 1px solid var(--line-strong);
+  border-radius: 3px;
+  flex: none;
+}
+
+.work-caption p {
+  flex: 1 1 260px;
+  line-height: 1.68;
+}
+
+/* Gallery */
+.work-gallery {
+  margin-top: 20px;
+}
+
+.sub-label {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+  margin-bottom: 10px;
+  break-after: avoid;
+  page-break-after: avoid;
+}
+
+.photo-grid {
+  display: grid;
+  gap: 14px;
+  align-items: start;
+}
+
+.photo-grid-2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.photo-grid-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.photo-card {
+  min-width: 0;
+  padding: 9px;
+  background: var(--warm);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+
+.photo-frame {
+  background: var(--paper);
+  border: 1px solid #e2e5d8;
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+.photo-frame img {
+  width: 100%;
+  height: auto;
+}
+
+.photo-card figcaption {
+  margin-top: 8px;
+  font-size: 12.5px;
+  line-height: 1.62;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+/* External links */
+.work-links {
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px dashed var(--line-strong);
+}
+
+.link-list {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 12px;
+}
+
+.link-list li {
+  min-width: 0;
+}
+
+.ext-link {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 9px 11px;
+  background: #faf8f0;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  text-decoration: none;
+  min-width: 0;
+}
+
+.ext-link:hover {
+  border-color: var(--accent);
+  background: var(--paper);
+}
+
+.ext-label {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--deep);
+}
+
+.ext-link:hover .ext-label {
+  color: var(--accent);
+}
+
+.ext-url {
+  font-family: var(--mono);
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.folio-foot {
+  margin-top: 18px;
+  padding-top: 12px;
+  border-top: 1px solid #e5e8db;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  font-size: 12.5px;
+}
+
+.foot-link {
+  color: var(--muted);
+}
+
+.foot-top {
+  color: var(--muted);
+  text-decoration: none;
+}
+
+/* Appendix zone */
+.appendix-divider {
+  margin: 44px 0 24px;
+  padding-top: 18px;
+  border-top: 2px solid var(--deep);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px 16px;
+}
+
+.appendix-divider h2 {
+  font: 700 21px/1.3 var(--serif);
+  color: var(--deep);
+  letter-spacing: 0.05em;
+}
+
+.appendix-divider p {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.appendix-stream {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+}
+
+.appendix-block {
+  padding: 22px 24px;
+  background: #fdfbf3;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  scroll-margin-top: 18px;
+}
+
+.appendix-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 10px 16px;
+  padding-bottom: 14px;
+  margin-bottom: 16px;
+  border-bottom: 1px dashed var(--line-strong);
+}
+
+.appendix-head h2 {
+  margin-top: 6px;
+  font: 700 20px/1.3 var(--serif);
+  color: var(--deep);
+}
+
+/* About & signature */
+.about-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+  gap: 20px;
+  align-items: start;
+}
+
+.about-greeting {
+  font: 700 18px/1.5 var(--serif);
+  color: var(--deep);
+  margin-bottom: 10px;
+}
+
+.about-prose p + p {
+  margin-top: 10px;
+}
+
+.about-links {
+  margin-top: 16px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.ext-pill {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  padding: 7px 12px;
+  background: var(--paper);
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+  text-decoration: none;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.ext-pill-url {
+  font-family: var(--mono);
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.signature-card {
+  padding: 15px 16px;
+  background: var(--paper);
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+
+.sig-code {
+  padding: 10px 12px;
+  background: #173b35;
+  color: #f9f6ea;
+  border-radius: 4px;
+  font-family: var(--mono);
+  font-size: 13px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.sig-steps {
+  list-style: none;
+  padding: 0;
+  margin-top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.sig-steps li {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  gap: 2px 8px;
+  padding-bottom: 7px;
+  border-bottom: 1px dashed #e2e5d7;
+  font-size: 13px;
+}
+
+.sig-steps li:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+
+.sig-step-no {
+  grid-row: 1 / span 2;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--warm-2);
+  color: var(--deep);
+  font-size: 11px;
+  font-weight: 700;
+  display: grid;
+  place-items: center;
+  margin-top: 2px;
+}
+
+.sig-steps code {
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--deep);
+  overflow-wrap: anywhere;
+}
+
+.sig-note {
+  color: var(--muted);
+  line-height: 1.55;
+}
+
+.sig-summary {
+  margin-top: 11px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+  color: var(--ink);
+  line-height: 1.68;
+}
+
+/* Chapters */
+.chapter-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.chapter-item {
+  padding: 14px 16px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--city-ink, var(--deep));
+  border-radius: 4px;
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+
+.chapter-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 7px;
+}
+
+.chapter-no {
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--city-ink, var(--deep));
+}
+
+.chapter-item h3 {
+  font: 700 16px/1.4 var(--serif);
+  color: var(--deep);
+  margin-bottom: 7px;
+}
+
+.chapter-item p {
+  font-size: 14px;
+  line-height: 1.76;
+}
+
+.chapter-links {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px dashed #e2e5d7;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  font-size: 12px;
+}
+
+/* Letters */
+.letter-jump {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  margin-bottom: 14px;
+  font-size: 12.5px;
+}
+
+.letter-jump a {
+  padding: 3px 9px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  text-decoration: none;
+}
+
+.letter-jump a:hover {
+  border-color: var(--accent);
+}
+
+.letters-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.letter-card:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+
+.letter-card {
+  display: flex;
+  flex-direction: column;
+  padding: 15px 16px 13px;
+  background: var(--paper);
+  border: 1px solid var(--line-strong);
+  border-top: 3px solid var(--city-ink, var(--deep));
+  border-radius: 4px;
+  scroll-margin-top: 18px;
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+
+.letter-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.letter-meta-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.letter-stop {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.letter-stamp {
+  width: 46px;
+  height: 46px;
+  flex: none;
+  padding: 3px;
+  background: #faf7ee;
+  border: 1px dashed var(--line-strong);
+  border-radius: 3px;
+}
+
+.letter-card h3 {
+  margin-top: 6px;
+  font: 700 17px/1.35 var(--serif);
+  color: var(--deep);
+}
+
+.letter-body {
+  margin-top: 9px;
+  font: 400 14.5px/1.86 var(--serif);
+  color: var(--ink);
+  flex: 1 1 auto;
+}
+
+.letter-body p + p {
+  margin-top: 5px;
+}
+
+.letter-foot {
+  margin-top: 12px;
+  padding-top: 8px;
+  border-top: 1px dashed #e2e5d7;
+  font-size: 12px;
+}
+
+.letter-foot a {
+  color: var(--muted);
+}
+
+/* Childhood meal ticket */
+.meal-card {
+  padding: 14px;
+  background: linear-gradient(180deg, var(--meal-paper-hi) 0%, var(--meal-paper) 100%);
+  border: 1px solid #d9c293;
+  border-radius: 6px;
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+
+.meal-frame {
+  padding: 16px 18px;
+  border: 2px solid var(--meal-red);
+  border-radius: 4px;
+  position: relative;
+}
+
+.meal-frame::before {
+  content: "";
+  position: absolute;
+  inset: 3px;
+  border: 1px solid #c9634899;
+  border-radius: 2px;
+  pointer-events: none;
+}
+
+.meal-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+  padding-bottom: 8px;
+  border-bottom: 1px dashed #b23a2466;
+}
+
+.meal-kicker {
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: var(--meal-red);
+}
+
+.meal-head h3 {
+  font: 700 19px/1.3 var(--serif);
+  color: var(--meal-red);
+}
+
+.meal-lead {
+  margin-top: 11px;
+  font: 600 15.5px/1.75 var(--serif);
+  color: #26352f;
+}
+
+.meal-dishes {
+  margin-top: 12px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.ticket-dish {
+  padding: 10px 12px;
+  background: #fff9eab8;
+  border: 1px dashed #b23a2466;
+  border-radius: 4px;
+}
+
+.dish-name {
+  display: inline-block;
+  font: 700 14px/1.3 var(--serif);
+  color: var(--meal-red);
+  margin-bottom: 4px;
+}
+
+.ticket-dish p {
+  font-size: 13.5px;
+  line-height: 1.65;
+  color: #2b3a34;
+}
+
+/* Four-city brief guide */
+.guide-intro {
+  font-size: 13.5px;
+  color: var(--muted);
+  margin-bottom: 14px;
+}
+
+.guide-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.city-card {
+  padding: 14px 15px;
+  background: var(--paper);
+  border: 1px solid var(--line-strong);
+  border-top: 3px solid var(--city-ink, var(--deep));
+  border-radius: 4px;
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+
+.city-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-bottom: 10px;
+  border-bottom: 1px dashed #e2e5d7;
+}
+
+.city-head img {
+  width: 50px;
+  height: 50px;
+  flex: none;
+  padding: 3px;
+  background: #faf7ee;
+  border: 1px dashed var(--line-strong);
+  border-radius: 3px;
+}
+
+.city-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 10px;
+}
+
+.city-head h3 {
+  font: 700 18px/1.25 var(--serif);
+  color: var(--city-ink, var(--deep));
+}
+
+.city-range {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.city-open {
+  display: inline-block;
+  margin-top: 3px;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.city-featured {
+  margin-top: 10px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.guide-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px 8px;
+  background: var(--city-tint, var(--warm));
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  font-size: 12px;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.guide-chip span {
+  font-weight: 700;
+  color: var(--city-ink, var(--deep));
+}
+
+.guide-chip:hover {
+  border-color: var(--city-ink, var(--deep));
+}
+
+.city-stops {
+  margin-top: 10px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px 10px;
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.55;
+}
+
+.stop-item b {
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--deep);
+}
+
+.stop-item.is-linked {
+  color: var(--deep);
+  text-decoration: underline;
+  text-decoration-color: #9cb0a6;
+}
+
+/* Colophon footer */
+.album-colophon {
+  margin-top: 34px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line-strong);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 20px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.colophon-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+/* Mobile & narrow viewport adaptation */
+@media (max-width: 780px) {
+  .album-shell {
+    margin: 0;
+    padding: 20px 16px 28px;
+    border-radius: 0;
+    border-left: 0;
+    border-right: 0;
+    box-shadow: none;
+  }
+
+  .album-shell::before {
+    display: none;
+  }
+
+  .toc-grid,
+  .photo-grid-2,
+  .photo-grid-3,
+  .link-list,
+  .about-grid,
+  .chapter-list,
+  .letters-grid,
+  .meal-dishes,
+  .guide-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .work-folio {
+    padding: 18px 15px 16px;
+  }
+
+  .work-head {
+    flex-direction: column;
+  }
+
+  .work-stamp-col {
+    flex-direction: row;
+    flex-wrap: wrap;
+    width: 100%;
+    justify-content: space-between;
+    align-items: center;
+  }
+
+  .stamp-mount {
+    flex-direction: row;
+    gap: 8px;
+    padding: 5px 9px 5px 5px;
+  }
+
+  .stamp-mount img {
+    width: 46px;
+    height: 46px;
+  }
+
+  .appendix-block {
+    padding: 16px 14px;
+  }
+}
+
+@media (max-width: 420px) {
+  body {
+    font-size: 14.5px;
+  }
+
+  .kicker-rule {
+    display: none;
+  }
+
+  .brand {
+    align-items: flex-start;
+  }
+
+  .brand-mark {
+    width: 44px;
+    height: 44px;
+  }
+
+  .toc-stamp-frame {
+    width: 54px;
+    height: 54px;
+  }
+
+  .toc-stamp-frame img {
+    width: 46px;
+    height: 46px;
+  }
+
+  .primary-return,
+  .scene-link {
+    width: 100%;
+    white-space: normal;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  a {
+    transition: none;
+  }
+}
+
+/* A4 print layout */
+@page {
+  size: A4 portrait;
+  margin: 14mm 14mm 15mm 14mm;
+}
+
+@media print {
+  html, body {
+    background: #ffffff;
+    color: #162f2a;
+    font-size: 9.5pt;
+    line-height: 1.62;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .no-print,
+  .skip-link {
+    display: none !important;
+  }
+
+  .album-shell {
+    max-width: none;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    background: #ffffff;
+  }
+
+  .album-shell::before {
+    display: none;
+  }
+
+  .masthead {
+    padding-bottom: 10pt;
+    margin-bottom: 0;
+  }
+
+  .brand-mark {
+    width: 36pt;
+    height: 36pt;
+    box-shadow: none;
+  }
+
+  .brand h1 {
+    font-size: 19pt;
+  }
+
+  .primary-return {
+    padding: 4pt 10pt;
+    min-height: 0;
+    font-size: 8.5pt;
+  }
+
+  .folio-meta-strip {
+    padding: 6pt 0 10pt;
+    font-size: 8.5pt;
+  }
+
+  .section-kicker {
+    margin: 12pt 0 8pt;
+  }
+
+  .toc-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 7pt;
+  }
+
+  .toc-stamp {
+    padding: 7pt 8pt;
+    gap: 8pt;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .toc-stamp-frame {
+    width: 38pt;
+    height: 38pt;
+    padding: 2pt;
+  }
+
+  .toc-stamp-frame img {
+    width: 32pt;
+    height: 32pt;
+  }
+
+  .toc-title {
+    font-size: 11pt;
+  }
+
+  .toc-role,
+  .toc-question {
+    font-size: 8.2pt;
+  }
+
+  .appendix-nav {
+    margin-top: 7pt;
+    padding: 6pt 9pt;
+    font-size: 8.5pt;
+  }
+
+  .works-stream {
+    margin-top: 14pt;
+    gap: 14pt;
+  }
+
+  .work-folio {
+    padding: 13pt 14pt 11pt;
+    border-color: #b8c2af;
+  }
+
+  #w2, #w3, #w4, .appendix-divider {
+    break-before: page;
+    page-break-before: always;
+  }
+
+  .work-head {
+    padding-bottom: 10pt;
+    gap: 12pt;
+    break-inside: avoid;
+    page-break-inside: avoid;
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+
+  .work-head h2 {
+    font-size: 16pt;
+  }
+
+  .work-question {
+    margin-top: 6pt;
+    font-size: 10.5pt;
+  }
+
+  .stamp-mount {
+    padding: 5pt;
+  }
+
+  .stamp-mount img {
+    width: 48pt;
+    height: 48pt;
+  }
+
+  .work-intro {
+    margin-top: 10pt;
+    padding: 8pt 10pt;
+    font-size: 9.4pt;
+    line-height: 1.62;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .work-sections {
+    margin-top: 11pt;
+    gap: 10pt;
+  }
+
+  .work-section {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .work-section h3 {
+    font-size: 11pt;
+    margin-bottom: 4pt;
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+
+  .work-section p {
+    line-height: 1.64;
+    orphans: 3;
+    widows: 3;
+  }
+
+  .work-caption {
+    margin-top: 10pt;
+    padding: 7pt 9pt;
+    font-size: 8.6pt;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .work-gallery {
+    margin-top: 11pt;
+  }
+
+  .photo-grid {
+    gap: 8pt;
+  }
+
+  .photo-grid-2 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .photo-grid-3 {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .photo-card {
+    padding: 5pt;
+  }
+
+  .photo-frame img {
+    width: auto;
+    max-width: 100%;
+    max-height: 54mm;
+    height: auto;
+    margin-inline: auto;
+  }
+
+  .photo-card figcaption {
+    margin-top: 5pt;
+    font-size: 8pt;
+    line-height: 1.48;
+  }
+
+  .work-links {
+    margin-top: 10pt;
+    padding-top: 8pt;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .link-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 5pt 8pt;
+  }
+
+  .ext-link {
+    padding: 5pt 7pt;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .ext-label {
+    font-size: 8.8pt;
+  }
+
+  .ext-url {
+    font-size: 7.4pt;
+  }
+
+  .folio-foot {
+    margin-top: 10pt;
+    padding-top: 6pt;
+    font-size: 8pt;
+  }
+
+  .appendix-divider {
+    margin: 0 0 12pt;
+    padding-top: 6pt;
+    break-inside: avoid;
+    page-break-inside: avoid;
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+
+  .appendix-stream {
+    gap: 12pt;
+  }
+
+  .appendix-block {
+    padding: 11pt 12pt;
+  }
+
+  #letters {
+    break-before: page;
+    page-break-before: always;
+  }
+
+  #guide {
+    break-before: page;
+    page-break-before: always;
+  }
+
+  .appendix-head {
+    padding-bottom: 7pt;
+    margin-bottom: 9pt;
+    break-inside: avoid;
+    page-break-inside: avoid;
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+
+  .appendix-head h2 {
+    font-size: 13pt;
+  }
+
+  .about-grid {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 12pt;
+  }
+
+  .chapter-list,
+  .letters-grid,
+  .guide-grid,
+  .meal-dishes {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8pt;
+  }
+
+  .letter-card,
+  .chapter-item,
+  .city-card {
+    padding: 9pt 10pt;
+  }
+
+  .letter-body {
+    font-size: 9.2pt;
+    line-height: 1.65;
+  }
+
+  .letter-stamp,
+  .city-head img {
+    width: 34pt;
+    height: 34pt;
+  }
+
+  .album-colophon {
+    margin-top: 14pt;
+    padding-top: 8pt;
+    font-size: 8pt;
+  }
+
+  a {
+    text-decoration: none;
+  }
+}
+</style>
+</head>
+<body id="top">
+<a class="skip-link" href="#works">跳到四项作品正文</a>
+<div class="album-shell">
+  <header class="masthead">
+    <div class="brand">
+      <img class="brand-mark" src="assets/mark.svg" width="54" height="54" alt="云湾标记">
+      <div>
+        <div class="brand-kicker">云湾四城 · 离线邮册索引</div>
+        <h1>橘粉的作品索引</h1>
+        <p class="brand-sub">从一间机房，到一扇研究断流的窗。也可以从你感兴趣的作品读起。</p>
+      </div>
+    </div>
+    <div class="masthead-actions">
+      <a class="primary-return" href="index.html">进入云湾四城街景</a>
+    </div>
+  </header>
+
+  <div class="folio-meta-strip">
+    <span><strong>橘粉</strong></span>
+    <span>安吉 · 杭州 · 北京 · 湘潭</span>
+    <span>4 项作品 · 7 封信 · 37 处停靠</span>
+    <span><a href="index.html">回到街上</a></span>
+  </div>
+
+  <nav class="album-toc" aria-label="邮册目录">
+    <div class="section-kicker">
+      <span class="kicker-label">目录 · 四项作品</span>
+      <span class="kicker-rule" aria-hidden="true"></span>
+      <span class="kicker-meta">可直达锚点 #w1—#w4</span>
+    </div>
+    <div class="toc-grid">
+      <a class="toc-stamp" href="#w1" style="--city-ink:#164c5c;--city-tint:#ebf3f5">
+        <span class="toc-stamp-frame">
+          <img src="assets/stamps/w1.svg" width="64" height="64" alt="新识职路邮票">
+        </span>
+        <span class="toc-stamp-body">
+          <span class="toc-meta"><span class="code-tag">W1</span><span>H10 · 杭州</span></span>
+          <strong class="toc-title">新识职路</strong>
+          <span class="toc-role">实习 · 微信小程序</span>
+          <span class="toc-question">“点了两次提交，该有几份报告？”</span>
+        </span>
+      </a>
+      <a class="toc-stamp" href="#w2" style="--city-ink:#2d3662;--city-tint:#eef0f7">
+        <span class="toc-stamp-frame">
+          <img src="assets/stamps/w2.svg" width="64" height="64" alt="高铁网络与 5G 终端邮票">
+        </span>
+        <span class="toc-stamp-body">
+          <span class="toc-meta"><span class="code-tag">W2</span><span>X02 · 湘潭</span></span>
+          <strong class="toc-title">高铁网络与 5G 终端</strong>
+          <span class="toc-role">大创 · 在研 · 高速移动通信与硬件设计</span>
+          <span class="toc-question">“信号最差时，就该切换吗？”</span>
+        </span>
+      </a>
+      <a class="toc-stamp" href="#w3" style="--city-ink:#9b3522;--city-tint:#f8efec">
+        <span class="toc-stamp-frame">
+          <img src="assets/stamps/w3.svg" width="64" height="64" alt="竞赛作品馆邮票">
+        </span>
+        <span class="toc-stamp-body">
+          <span class="toc-meta"><span class="code-tag">W3</span><span>B03 · 北京</span></span>
+          <strong class="toc-title">竞赛作品馆</strong>
+          <span class="toc-role">机器人 · 数学建模与算法竞赛</span>
+          <span class="toc-question">“这辆车，谁在开？”</span>
+        </span>
+      </a>
+      <a class="toc-stamp" href="#w4" style="--city-ink:#2d3662;--city-tint:#eef0f7">
+        <span class="toc-stamp-frame">
+          <img src="assets/stamps/w4.svg" width="64" height="64" alt="PrismAgent邮票">
+        </span>
+        <span class="toc-stamp-body">
+          <span class="toc-meta"><span class="code-tag">W4</span><span>X05 · 湘潭</span></span>
+          <strong class="toc-title">PrismAgent</strong>
+          <span class="toc-role">知乎黑客松 S3 · 决策认知助手 · 团队原型</span>
+          <span class="toc-question">“刚好三件，够了吗？”</span>
+        </span>
+      </a>
+    </div>
+    <div class="appendix-nav" aria-label="附录快速跳转">
+      <span class="appendix-nav-label">附录索引</span>
+      <a href="#about">关于我与签名 <span class="code-inline">#about</span></a>
+      <a href="#chapters">四段经历</a>
+      <a href="#letters">七封信 <span class="code-inline">#n1–#n7</span></a>
+      <a href="#ticket">童年饭票</a>
+      <a href="#guide">四城简短导览</a>
+    </div>
+  </nav>
+
+  <main id="works" aria-label="四项作品正文">
+    <div class="section-kicker">
+      <span class="kicker-label">正文 · 四项作品</span>
+      <span class="kicker-rule" aria-hidden="true"></span>
+      <span class="kicker-meta">我做了什么，如何验证，还有哪些问题没解决</span>
+    </div>
+    <div class="works-stream">
+    <article class="work-folio" id="w1" style="--city-ink:#164c5c;--city-tint:#ebf3f5">
+      <header class="work-head">
+        <div class="work-head-text">
+          <div class="work-kicker">
+            <span class="folio-badge">作品 01 · W1</span>
+            <span class="stop-badge">H10 · 杭州 · 新识职路</span>
+          </div>
+          <h2>新识职路</h2>
+          <p class="work-role">实习 · 微信小程序</p>
+          <blockquote class="work-question">“点了两次提交，该有几份报告？”</blockquote>
+        </div>
+        <div class="work-stamp-col">
+          <div class="stamp-mount">
+            <img src="assets/stamps/w1.svg" width="84" height="84" alt="新识职路邮票">
+            <span class="stamp-code">W1 / H10</span>
+          </div>
+          <a class="scene-link" href="index.html#w1">回到四城街景 · W1</a>
+        </div>
+      </header>
+
+      <div class="work-intro">
+        <p>实习时，我参与开发一款给中学生用的职业探索微信小程序。我负责产品流程、答题页面、评分逻辑和报告生成。</p>
+        <p>答到一半退出，草稿先保存在本地，再同步到云端。提交以后，我把答卷和报告绑在一起。再点一次，就找回那份报告。评分规则后来有了变化，旧报告仍然保留当时的结果。</p>
+      </div>
+
+      <div class="work-sections">
+        <section class="work-section">
+          <h3><span class="sec-no" aria-hidden="true">01</span>我负责的部分</h3>
+          <p>我从产品流程做到工程实现。23 个页面连接学生、教师和管理端，七类测评各有独立评分模块。</p>
+          <p>学生经常需要中途离开。我让草稿先保存在本地，再同步到云端，再次打开时可以接着上次的进度继续写。</p>
+        </section>
+        <section class="work-section">
+          <h3><span class="sec-no" aria-hidden="true">02</span>提交、脱敏与版本隔离</h3>
+          <p>我把同一份答卷和它生成的报告绑在一起。连点两次提交，收到 2 次请求也只生成 1 份报告，再点一次会找回已有报告。</p>
+          <p>学生分享海报时可以隐藏结果，教师查询时只看到经过脱敏处理的已提交记录。管理者更新评分配置后，新答卷按新版本生成报告，历史报告仍按提交时的版本保留。</p>
+        </section>
+        <section class="work-section is-boundary">
+          <h3><span class="sec-no" aria-hidden="true">03</span>演示边界与局限</h3>
+          <p>站内流程使用虚构答卷和样例方向标签重写，不含真实题目与学生信息，没有调用实际评分模块，也不能用来验证云端并发。</p>
+        </section>
+      </div>
+
+      <aside class="work-caption" aria-label="作品说明与边界">
+        <span class="caption-tag">说明与边界</span>
+        <p>原生微信小程序 · TypeScript · 微信云开发。这里用虚构答卷重演流程，不运行实际评分，也不验证云端并发。</p>
+      </aside>
+
+      <footer class="folio-foot">
+        <a class="foot-link" href="index.html#w1">在街景中打开《新识职路》</a>
+        <a class="foot-top no-print" href="#top">返回目录</a>
+      </footer>
+    </article>
+
+    <article class="work-folio" id="w2" style="--city-ink:#2d3662;--city-tint:#eef0f7">
+      <header class="work-head">
+        <div class="work-head-text">
+          <div class="work-kicker">
+            <span class="folio-badge">作品 02 · W2</span>
+            <span class="stop-badge">X02 · 湘潭 · 深窗</span>
+          </div>
+          <h2>高铁网络与 5G 终端</h2>
+          <p class="work-role">大创 · 在研 · 高速移动通信与硬件设计</p>
+          <blockquote class="work-question">“信号最差时，就该切换吗？”</blockquote>
+        </div>
+        <div class="work-stamp-col">
+          <div class="stamp-mount">
+            <img src="assets/stamps/w2.svg" width="84" height="84" alt="高铁网络与 5G 终端邮票">
+            <span class="stamp-code">W2 / X02</span>
+          </div>
+          <a class="scene-link" href="index.html#w2">回到四城街景 · W2</a>
+        </div>
+      </header>
+
+      <div class="work-intro">
+        <p>高铁上，手机信号忽然变弱。继续用当前的蜂窝网络，还是调整接入偏好？切换本身也可能让连接中断。</p>
+        <p>我把两种策略的记录按秒对齐，比较救回的时间和新增的断流时间。切换和恢复占用同一秒时，这一秒只扣一次。</p>
+      </div>
+
+      <div class="work-sections">
+        <section class="work-section">
+          <h3><span class="sec-no" aria-hidden="true">01</span>断流对照与净收益</h3>
+          <p>一次切换本身也会打断连接。我先在同一段行程里对比保持原偏好与改变偏好两种接入策略，再在随机情景下重复运行，考察在哪个窗口干预能够净减少断流。</p>
+          <p>统计时只把原本断流、干预后恢复的秒数算作救回，再扣掉原本可用、因切换和恢复而新增中断的秒数；切换与恢复重叠的部分只扣一次。</p>
+          <p>举个虚构的例子。原本会断掉的时间里，有 8 秒救回来了。切换和恢复又占去原本可用的 5 秒。这样一来，净少断了 3 秒。如果额外占去 9 秒，就多断了 1 秒。</p>
+        </section>
+        <section class="work-section">
+          <h3><span class="sec-no" aria-hidden="true">02</span>五件式便携终端机壳</h3>
+          <p>我给 5G 便携终端设计了底壳、大盖、翻梁、窄盖和风扇托架五件式机壳。维修风扇时先断电，再从底部取下托架，主板和上盖可以留在原位。</p>
+          <p>底托将托面、护栅、四脚与走线槽合为一体，撑高机身以留出散热与存线空间。我在 Blender 里核对螺柱、天线转轴和插头位置，并准备了 PETG 打印源件与切片工程，装配时重点检查护栅余料、风扇间隙与线材出口。</p>
+        </section>
+        <section class="work-section is-boundary">
+          <h3><span class="sec-no" aria-hidden="true">03</span>研究与装配局限</h3>
+          <p>本地仿真保留了逐秒记录、不同种子复算与负结果，但离线模拟还不能证明策略在真实高铁上有效，下一步需要在设备与线路条件下复测。</p>
+          <p>机壳四张图由本地装配模型重新配色渲染，部分组件用占位体表示，松紧、走线和闭壳温升仍需实机检查。</p>
+        </section>
+      </div>
+
+      <aside class="work-caption" aria-label="作品说明与边界">
+        <span class="caption-tag">说明与边界</span>
+        <p>项目处于本地实验阶段。断流时间线为虚构演示，机壳图由本地装配模型渲染，实际效果、松紧与闭壳温升仍需实机和线路复测。</p>
+      </aside>
+      <div class="work-gallery">
+        <div class="sub-label">作品图录与图注（4 幅）</div>
+        <div class="photo-grid photo-grid-2">
+          <figure class="photo-card">
+            <div class="photo-frame">
+              <img src="assets/photos/closed.webp" width="1100" height="682" alt="5G 便携终端五件式机壳合盖渲染图" decoding="async">
+            </div>
+            <figcaption>合盖 · 四根天线横放在维修盖上方，翻梁与线仓窄盖各自独立。</figcaption>
+          </figure>
+          <figure class="photo-card">
+            <div class="photo-frame">
+              <img src="assets/photos/inside.webp" width="1100" height="682" alt="5G 便携终端机壳内部结构渲染图" decoding="async">
+            </div>
+            <figcaption>内部 · 隐藏上盖和部分天线组件，查看主板、模组、散热片与安装柱的相对位置。</figcaption>
+          </figure>
+          <figure class="photo-card">
+            <div class="photo-frame">
+              <img src="assets/photos/foot.webp" width="1100" height="682" alt="5G 便携终端机壳底面渲染图" decoding="async">
+            </div>
+            <figcaption>底面 · 四脚撑起机身，中间是风扇护栅，旁边留出存线区。</figcaption>
+          </figure>
+          <figure class="photo-card">
+            <div class="photo-frame">
+              <img src="assets/photos/tray.webp" width="1100" height="682" alt="5G 便携终端风扇底托 F01 渲染图" decoding="async">
+            </div>
+            <figcaption>底托 · 单独取出 F01，托面、护栅、四脚和走线槽合为一个打印件。</figcaption>
+          </figure>
+        </div>
+      </div>
+
+      <footer class="folio-foot">
+        <a class="foot-link" href="index.html#w2">在街景中打开《高铁网络与 5G 终端》</a>
+        <a class="foot-top no-print" href="#top">返回目录</a>
+      </footer>
+    </article>
+
+    <article class="work-folio" id="w3" style="--city-ink:#9b3522;--city-tint:#f8efec">
+      <header class="work-head">
+        <div class="work-head-text">
+          <div class="work-kicker">
+            <span class="folio-badge">作品 03 · W3</span>
+            <span class="stop-badge">B03 · 北京 · 车间门</span>
+          </div>
+          <h2>竞赛作品馆</h2>
+          <p class="work-role">机器人 · 数学建模与算法竞赛</p>
+          <blockquote class="work-question">“这辆车，谁在开？”</blockquote>
+        </div>
+        <div class="work-stamp-col">
+          <div class="stamp-mount">
+            <img src="assets/stamps/w3.svg" width="84" height="84" alt="竞赛作品馆邮票">
+            <span class="stamp-code">W3 / B03</span>
+          </div>
+          <a class="scene-link" href="index.html#w3">回到四城街景 · W3</a>
+        </div>
+      </header>
+
+      <div class="work-intro">
+        <p>一辆车要开两遍。手控时我站在场边，盯着车头和滚筒。自动阶段一开始，我就只能看着赛前写好的程序接管。最难的往往是最后那几厘米。</p>
+        <p>我做过操控手，也搭车架、装执行器、写 C++，和队友一起做整机联调。这里还放了我的数学建模和算法竞赛作品。</p>
+      </div>
+
+      <div class="work-sections">
+        <section class="work-section">
+          <h3><span class="sec-no" aria-hidden="true">01</span>把车架起来，再让它落地</h3>
+          <p>我在杭州开始机器人训练。调车的第一步，是把轮子架空。我们分别检查左右电机的正反转和编码器的读数，再把车放回地面，等惯性传感器静止校准。</p>
+          <p>控制程序里，我们把手柄采样、位置与朝向估计、底盘输出分开处理。手动时，摇杆控制行驶与转向，按键控制机构。切到自动，程序按顺序完成对准、推进、抓取和停靠。</p>
+          <p>两边的轮子总有一点不同。我们一路用里程误差调速度，一路拿航向误差纠偏。PID 调得太急，车头会来回摆。遇到一边电机已经跑满，就把两边的输出按比例压下来，尽量保住转弯的曲率。</p>
+          <p>最后才把吸取、输送和升降接回整车。我们给动作加上互锁、判稳和超时退出，分段复跑，找出是哪一次转向或哪一个机构拖慢了后面的动作。</p>
+        </section>
+        <section class="work-section">
+          <h3><span class="sec-no" aria-hidden="true">02</span>数学建模：非洲企鹅海上声学（2026 亚太杯 · C 题）</h3>
+          <p>团队将声型、传播与回放响应放在一起研究。我在讨论中追问了缺测记录的来历，并要求把联络与招集分开验证：声音传得远、同伴会回应、同伴会靠近，各自都需要独立证据。</p>
+          <p>按第二问水库传播实验拟合的三条分数型 logit 曲线（保真度 F = E√(SA)）反解过线距离，两条领先曲线在 F 约 0.287 附近交叉。门槛 0.25 时双声最远（约 134 米，调制约 129 米，平调约 77 米）；门槛 0.50 时调制最远（约 43 米，平调约 20 米，双声约 16 米）。拟合过线距离不能直接当作海上听力或招集半径。</p>
+        </section>
+        <section class="work-section">
+          <h3><span class="sec-no" aria-hidden="true">03</span>数学建模：吉隆灾害链与建模工作流（2026 MathorCup · 大数据 B 赛道）</h3>
+          <p>团队把局部材料首次达到临界条件，与已成形水流从给定入口向下游传播分开计算。两只钟起点不同且中间缺少观测，不能直接相加。</p>
+          <p>在第三问初始应力比 0.50、73 秒计算窗下，强施剪情景的稳健 95% 预测区间为 0.775–0.815 秒；近临界情景为 71.40–72.95 秒，且预测集合包含“窗内未达”。仅对有限区间减去 1 秒发布延迟与 15 秒行动时间，余量为 55.40–56.95 秒。此算例不能用于现场安全预警或预报口岸到达时间。</p>
+          <p>我也把读题、研究、复算和写作整理成四个模块的个人建模工作流：先写清时间起点、量纲与假设边界，再交给下一问复算和核对。</p>
+        </section>
+        <section class="work-section">
+          <h3><span class="sec-no" aria-hidden="true">04</span>算法竞赛与 C++ 归档</h3>
+          <p>从信息学竞赛到平时算法练习，我习惯先用可完整检查的小样例核对边界。C++ 归档中挑出三道可改条件复盘的题：CSP-S 2024 B 题的匀速测速点检查、NOIP 2024 A 题的相邻可交换前缀对齐，以及 AtCoder ABC 358 C 的位掩码枚举（五家摊位 31 种非空组合里，两家即可集齐六种口味）。</p>
+          <p>重写样例只展示局部思路，仓库归档包含练习及部分解法，未逐条核对在线评测记录。</p>
+        </section>
+      </div>
+
+      <aside class="work-caption" aria-label="作品说明与边界">
+        <span class="caption-tag">说明与边界</span>
+        <p>机器人结构图按搭建原理重绘，台面试验为简化示意，不用赛场遥测；数学建模与算法题示例仅复现局部关系或重写数据。</p>
+      </aside>
+      <div class="work-gallery">
+        <div class="sub-label">作品图录与图注（3 幅）</div>
+        <div class="photo-grid photo-grid-3">
+          <figure class="photo-card">
+            <div class="photo-frame">
+              <img src="assets/photos/drive.webp" width="1320" height="920" alt="差速底盘搭建原理示意图" decoding="async">
+            </div>
+            <figcaption>差速底盘 · 先把左右两侧分开调。架起车轮，逐个检查电机方向和编码器读数，再落地跑直线。</figcaption>
+          </figure>
+          <figure class="photo-card">
+            <div class="photo-frame">
+              <img src="assets/photos/control.webp" width="1320" height="920" alt="传感与控制原理示意图" decoding="async">
+            </div>
+            <figcaption>传感与控制 · 把编码器测得的位移和惯性传感器测得的朝向合起来。上电静止校准后再检查转向正负号。</figcaption>
+          </figure>
+          <figure class="photo-card">
+            <div class="photo-frame">
+              <img src="assets/photos/roller.webp" width="1320" height="920" alt="前置滚筒执行机构原理示意图" decoding="async">
+            </div>
+            <figcaption>执行机构 · 图中用前置滚筒说明传动。单独试过电机和转轴，再检查动作时车身会不会跑偏。</figcaption>
+          </figure>
+        </div>
+      </div>
+      <div class="work-links">
+        <div class="sub-label">代码与资料（7 项）</div>
+        <ul class="link-list">
+          <li>
+            <a class="ext-link" href="https://github.com/zikkfvll/mathmodel-learning/tree/main/competitions/2026-mathorcup-b" target="_blank" rel="noopener noreferrer">
+              <span class="ext-label">吉隆灾害链 · 论文与程序</span>
+              <span class="ext-url">github.com/zikkfvll/mathmodel-learning/tree/main/competitions/2026-mathorcup-b</span>
+            </a>
+          </li>
+          <li>
+            <a class="ext-link" href="https://github.com/zikkfvll/mathmodel-learning/blob/main/competitions/2026-mathorcup-b/docs/reproduction.md" target="_blank" rel="noopener noreferrer">
+              <span class="ext-label">吉隆灾害链 · 复算说明</span>
+              <span class="ext-url">github.com/zikkfvll/mathmodel-learning/blob/main/competitions/2026-mathorcup-b/docs/reproduction.md</span>
+            </a>
+          </li>
+          <li>
+            <a class="ext-link" href="https://github.com/zikkfvll/mathmodel-skills" target="_blank" rel="noopener noreferrer">
+              <span class="ext-label">建模工作流</span>
+              <span class="ext-url">github.com/zikkfvll/mathmodel-skills</span>
+            </a>
+          </li>
+          <li>
+            <a class="ext-link" href="https://github.com/zikkfvll/mathmodel-learning" target="_blank" rel="noopener noreferrer">
+              <span class="ext-label">数学建模论文与学习记录</span>
+              <span class="ext-url">github.com/zikkfvll/mathmodel-learning</span>
+            </a>
+          </li>
+          <li>
+            <a class="ext-link" href="https://github.com/zikkfvll/acm-solutions/blob/main/contests/training/2024%E8%B5%9B%E5%AD%A3/CSPS2024/b/b.cpp" target="_blank" rel="noopener noreferrer">
+              <span class="ext-label">CSP-S 2024 · B 题归档</span>
+              <span class="ext-url">github.com/zikkfvll/acm-solutions/blob/main/contests/training/2024赛季/CSPS2024/b/b.cpp</span>
+            </a>
+          </li>
+          <li>
+            <a class="ext-link" href="https://github.com/zikkfvll/acm-solutions/blob/main/contests/training/2024%E8%B5%9B%E5%AD%A3/NOIP/a.cpp" target="_blank" rel="noopener noreferrer">
+              <span class="ext-label">NOIP 2024 · A 题归档</span>
+              <span class="ext-url">github.com/zikkfvll/acm-solutions/blob/main/contests/training/2024赛季/NOIP/a.cpp</span>
+            </a>
+          </li>
+          <li>
+            <a class="ext-link" href="https://github.com/zikkfvll/acm-solutions/blob/main/contests/atcoder/abc/358/c.cpp" target="_blank" rel="noopener noreferrer">
+              <span class="ext-label">AtCoder ABC 358 C 原代码</span>
+              <span class="ext-url">github.com/zikkfvll/acm-solutions/blob/main/contests/atcoder/abc/358/c.cpp</span>
+            </a>
+          </li>
+        </ul>
+      </div>
+
+      <footer class="folio-foot">
+        <a class="foot-link" href="index.html#w3">在街景中打开《竞赛作品馆》</a>
+        <a class="foot-top no-print" href="#top">返回目录</a>
+      </footer>
+    </article>
+
+    <article class="work-folio" id="w4" style="--city-ink:#2d3662;--city-tint:#eef0f7">
+      <header class="work-head">
+        <div class="work-head-text">
+          <div class="work-kicker">
+            <span class="folio-badge">作品 04 · W4</span>
+            <span class="stop-badge">X05 · 湘潭 · 转角工作室</span>
+          </div>
+          <h2>PrismAgent</h2>
+          <p class="work-role">知乎黑客松 S3 · 决策认知助手 · 团队原型</p>
+          <blockquote class="work-question">“刚好三件，够了吗？”</blockquote>
+        </div>
+        <div class="work-stamp-col">
+          <div class="stamp-mount">
+            <img src="assets/stamps/w4.svg" width="84" height="84" alt="PrismAgent邮票">
+            <span class="stamp-code">W4 / X05</span>
+          </div>
+          <a class="scene-link" href="index.html#w4">回到四城街景 · W4</a>
+        </div>
+      </header>
+
+      <div class="work-intro">
+        <p>我们做了一款决策认知助手。我和伙伴一起梳理需求、设计架构，我也参与了前端原型。</p>
+        <p>遇到一条建议，我想先看理由，再改一个条件，把前后两次判断放在一起。最后做决定的仍然是你。</p>
+      </div>
+
+      <div class="work-sections">
+        <section class="work-section">
+          <h3><span class="sec-no" aria-hidden="true">01</span>团队分工与三步流程</h3>
+          <p>团队做了一款帮助人判断经验是否适合自己处境的决策助手。我与伙伴共同梳理需求、设计架构，也参与了前端原型开发，重点关注现实条件变化后系统能否准确更新结论。</p>
+          <p>我把做选择的过程拆成三步：先查看建议依赖的前提和理由，再改动一个现实条件，最后把前后两次判断分别存下来，方便沿着分岔点对照回看。</p>
+        </section>
+        <section class="work-section is-boundary">
+          <h3><span class="sec-no" aria-hidden="true">02</span>边界例 E02：改两个字，看哪一行会变</h3>
+          <p>离线边界测试 E02 用一道报名题检验比较符边界：将「报名要交至少三件作品（≥ 3）」改成「超过三件作品（＞ 3）」。</p>
+          <p>提交 2 件和 4 件的两组结果都不变，只有恰好提交 3 件的那一行，从「满足」变成「还差一件」。同一份证据里，正好踩在门槛上的情况最值得复查。</p>
+        </section>
+        <section class="work-section is-boundary">
+          <h3><span class="sec-no" aria-hidden="true">03</span>原型边界与局限</h3>
+          <p>站内示例只检验作品数量条件，使用确定的离线比较规则，没有调用模型。完整资格仍需回到原文核对，工具负责列出证据与条件变化，最终决定留给使用者。</p>
+        </section>
+      </div>
+
+      <aside class="work-caption" aria-label="作品说明与边界">
+        <span class="caption-tag">说明与边界</span>
+        <p>图为参赛版离线原型。边界示例使用固定比较式，没有调用模型，不能用于判断模型是否答对。</p>
+      </aside>
+      <div class="work-gallery">
+        <div class="sub-label">作品图录与图注（3 幅）</div>
+        <div class="photo-grid photo-grid-3">
+          <figure class="photo-card">
+            <div class="photo-frame">
+              <img src="assets/photos/demo-prism.webp" width="1320" height="870" alt="PrismAgent 公开原型选题页面" decoding="async">
+            </div>
+            <figcaption>选一个问题 · 从真实处境开始，先说清楚自己卡在哪个选择上。</figcaption>
+          </figure>
+          <figure class="photo-card">
+            <div class="photo-frame">
+              <img src="assets/photos/demo-talk.webp" width="1320" height="870" alt="PrismAgent 公开原型追问背景页面" decoding="async">
+            </div>
+            <figcaption>追问背景 · 先让人说出自己的倾向，保留暂时没有倾向的回答。</figcaption>
+          </figure>
+          <figure class="photo-card">
+            <div class="photo-frame">
+              <img src="assets/photos/demo-end.webp" width="1320" height="870" alt="PrismAgent 公开原型路线对比页面" decoding="async">
+            </div>
+            <figcaption>对比路线 · 把两条路放在一起，沿着分岔点检查时间和数据条件。</figcaption>
+          </figure>
+        </div>
+      </div>
+      <div class="work-links">
+        <div class="sub-label">代码与资料（2 项）</div>
+        <ul class="link-list">
+          <li>
+            <a class="ext-link" href="https://github.com/zikkfvll/prismagent-zhihu-s3" target="_blank" rel="noopener noreferrer">
+              <span class="ext-label">参赛作品与代码</span>
+              <span class="ext-url">github.com/zikkfvll/prismagent-zhihu-s3</span>
+            </a>
+          </li>
+          <li>
+            <a class="ext-link" href="https://prism.dayjufen.top" target="_blank" rel="noopener noreferrer">
+              <span class="ext-label">打开项目站</span>
+              <span class="ext-url">prism.dayjufen.top</span>
+            </a>
+          </li>
+        </ul>
+      </div>
+
+      <footer class="folio-foot">
+        <a class="foot-link" href="index.html#w4">在街景中打开《PrismAgent》</a>
+        <a class="foot-top no-print" href="#top">返回目录</a>
+      </footer>
+    </article>
+    </div>
+
+    <div class="appendix-divider" id="appendix">
+      <h2>附录 · 人物、手记与四城导览</h2>
+      <p>关于我与代码签名 · 四段经历 · 七封信 · 童年饭票 · 四城简短导览</p>
+    </div>
+
+    <div class="appendix-stream">
+    <section class="appendix-block" id="about">
+      <div class="appendix-head">
+        <div>
+          <span class="folio-badge">附录一 · ABOUT</span>
+          <h2>关于我 · 橘粉</h2>
+        </div>
+        <a class="scene-link" href="index.html#about">回到街景看我招手</a>
+      </div>
+
+      <div class="about-grid">
+        <div class="about-prose">
+          <p class="about-greeting">你好，我是橘粉。</p>
+          <p>小时候想学编程，理由很简单，想自己做游戏玩。后来我给机器人写了两套程序，一套听手柄的，一套自己走。现在我在研究一件坐高铁时常碰到的事，信号断了，什么时候换个接入方式才划算？</p>
+          <p>我在安吉出生，在杭州长大。我写随笔，也喜欢骑车，尤其喜欢从杭州城里一路骑到龙井村。</p>
+          <div class="about-links">
+          <a class="ext-pill" href="mailto:zikkfv@gmail.com">
+            <span>给我写信</span>
+            <span class="ext-pill-url">zikkfv@gmail.com</span>
+          </a>
+          <a class="ext-pill" href="https://github.com/zikkfvll" target="_blank" rel="noopener noreferrer">
+            <span>GitHub · zikkfvll</span>
+            <span class="ext-pill-url">github.com/zikkfvll</span>
+          </a>
+          </div>
+        </div>
+
+        <div class="signature-card" aria-label="代码签名解释">
+          <div class="sub-label">个人签名与拆解</div>
+          <pre class="sig-code"><code>#define _ 0
+return ~~(0 ^ _ ^ 0);</code></pre>
+          <ol class="sig-steps">
+            <li>
+              <span class="sig-step-no">1</span>
+              <code>return ~~(0 ^ 0 ^ 0);</code>
+              <span class="sig-note">我把下划线定义成了 0。</span>
+            </li>
+            <li>
+              <span class="sig-step-no">2</span>
+              <code>return ~~0;</code>
+              <span class="sig-note">三个零按位异或，还是零。</span>
+            </li>
+            <li>
+              <span class="sig-step-no">3</span>
+              <code>return 0;</code>
+              <span class="sig-note">把每一位翻过来，再翻回去。</span>
+            </li>
+            <li>
+              <span class="sig-step-no">4</span>
+              <code>return 0;</code>
+              <span class="sig-note">写一个零，我有点自己的习惯。</span>
+            </li>
+          </ol>
+          <p class="sig-summary">我把下划线定义成了 0。三个零按位异或，还是零。把每一位翻过来，再翻回去。写一个零，我有点自己的习惯。</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="appendix-block" id="chapters">
+      <div class="appendix-head">
+        <div>
+          <span class="folio-badge">附录二 · 经历</span>
+          <h2>四段经历</h2>
+        </div>
+        <a class="foot-top no-print" href="#top">返回目录</a>
+      </div>
+      <div class="chapter-list">
+        <article class="chapter-item" style="--city-ink:#164c5c;--city-tint:#ebf3f5">
+          <div class="chapter-meta">
+            <span class="chapter-no">01</span>
+            <span class="stop-badge">H03 · 杭州</span>
+          </div>
+          <h3>最初，机器人听谁的？</h3>
+          <p>我在华东师范大学附属杭州学校参加机器人训练。手控时，我负责把手柄的动作交给底盘和执行器。换到自动阶段，要把路线拆开，决定什么时候出发、转多少、停在哪儿。后来我也站到了操控手的位置。</p>
+          <div class="chapter-links">
+            <a href="#w3">关联作品：竞赛作品馆（本页 #w3）</a>
+            <a href="index.html#w3">打开这段经历</a>
+          </div>
+        </article>
+        <article class="chapter-item" style="--city-ink:#164c5c;--city-tint:#ebf3f5">
+          <div class="chapter-meta">
+            <span class="chapter-no">02</span>
+            <span class="stop-badge">H08 · 杭州</span>
+          </div>
+          <h3>后来，我又回到机房。</h3>
+          <p>在天元公学，我重新练起了信息学。比赛里有很多数字，我在赛记里也记过另一件事。那几天，机房里还有几个人，谁又回来了。</p>
+          <div class="chapter-links">
+            <a href="#n6">关联信件：那天晚上（本页 #n6）</a>
+            <a href="index.html#n6">打开这段经历</a>
+          </div>
+        </article>
+        <article class="chapter-item" style="--city-ink:#164c5c;--city-tint:#ebf3f5">
+          <div class="chapter-meta">
+            <span class="chapter-no">03</span>
+            <span class="stop-badge">H10 · 杭州</span>
+          </div>
+          <h3>实习时，屏幕另一端有人。</h3>
+          <p>做新识职路的时候，我得替答到一半退出的学生想一想。下次点进来，还找得到刚才写的东西吗？再按了一次提交，旧报告还在吗？我把草稿、提交和报告分开处理。</p>
+          <div class="chapter-links">
+            <a href="#w1">关联作品：新识职路（本页 #w1）</a>
+            <a href="index.html#w1">打开这段经历</a>
+          </div>
+        </article>
+        <article class="chapter-item" style="--city-ink:#2d3662;--city-tint:#eef0f7">
+          <div class="chapter-meta">
+            <span class="chapter-no">04</span>
+            <span class="stop-badge">X02 · 湘潭</span>
+          </div>
+          <h3>现在，我在算断掉的几秒。</h3>
+          <p>列车速度很快，切换本身也要花时间。我想弄清楚，在哪个窗口干预，才能让原本会断的连接多保留几秒。我还给便携终端做了机壳，把风扇托架留在底部。</p>
+          <div class="chapter-links">
+            <a href="#w2">关联作品：高铁网络与 5G 终端（本页 #w2）</a>
+            <a href="index.html#w2">打开这段经历</a>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <section class="appendix-block" id="letters">
+      <div class="appendix-head">
+        <div>
+          <span class="folio-badge">附录三 · 手记</span>
+          <h2>七封信（#n1—#n7）</h2>
+        </div>
+        <a class="foot-top no-print" href="#top">返回目录</a>
+      </div>
+      <nav class="letter-jump no-print" aria-label="七封信快速定位">
+        <a href="#n1">n1 · 刚刚好</a><a href="#n2">n2 · 还要抓一把</a><a href="#n3">n3 · 五零</a><a href="#n4">n4 · 勇敢再出发</a><a href="#n5">n5 · 成年有什么好的</a><a href="#n6">n6 · 那天晚上</a><a href="#n7">n7 · 骑得飞快</a>
+      </nav>
+      <div class="letters-grid">
+        <article class="letter-card" id="n1" style="--city-ink:#1c4f3b;--city-tint:#edf4ef">
+          <header class="letter-head">
+            <div class="letter-meta-group">
+              <span class="code-tag">N1</span>
+              <span class="letter-stop">A01 · 安吉 · 廊柱旁</span>
+            </div>
+            <img class="letter-stamp" src="assets/stamps/n1.svg" width="48" height="48" alt="刚刚好邮票">
+          </header>
+          <h3>刚刚好</h3>
+          <div class="letter-body">
+          <p>第二天，那根竹竿握着正好。外公还在睡，床底下是一根根试过的竹子。</p>
+          </div>
+          <footer class="letter-foot">
+            <a href="index.html#n1">打开这张明信片</a>
+          </footer>
+        </article>
+        <article class="letter-card" id="n2" style="--city-ink:#1c4f3b;--city-tint:#edf4ef">
+          <header class="letter-head">
+            <div class="letter-meta-group">
+              <span class="code-tag">N2</span>
+              <span class="letter-stop">A02 · 安吉 · 火坑边</span>
+            </div>
+            <img class="letter-stamp" src="assets/stamps/n2.svg" width="48" height="48" alt="还要抓一把邮票">
+          </header>
+          <h3>还要抓一把</h3>
+          <div class="letter-body">
+          <p>年三十，火一旺，大家的手机就一部接一部地锁了屏。趁大人们聊得正欢，我溜进谷仓，往口袋里装稻谷。口袋都满了，手里还要抓一把。等的就是火里那一声响。我们叫它“米胖”。</p>
+          </div>
+          <footer class="letter-foot">
+            <a href="index.html#n2">打开这张明信片</a>
+          </footer>
+        </article>
+        <article class="letter-card" id="n3" style="--city-ink:#164c5c;--city-tint:#ebf3f5">
+          <header class="letter-head">
+            <div class="letter-meta-group">
+              <span class="code-tag">N3</span>
+              <span class="letter-stop">H01 · 杭州 · 树荫里的五零</span>
+            </div>
+            <img class="letter-stamp" src="assets/stamps/n3.svg" width="48" height="48" alt="五零邮票">
+          </header>
+          <h3>五零</h3>
+          <div class="letter-body">
+          <p>我在杭州养过一只白色的拉布拉多，叫五零。我想让它也来这座城里，找棵树，挑块阴凉的地方。</p>
+          </div>
+          <footer class="letter-foot">
+            <a href="index.html#n3">打开这张明信片</a>
+          </footer>
+        </article>
+        <article class="letter-card" id="n4" style="--city-ink:#164c5c;--city-tint:#ebf3f5">
+          <header class="letter-head">
+            <div class="letter-meta-group">
+              <span class="code-tag">N4</span>
+              <span class="letter-stop">H04 · 杭州 · 初中外廊</span>
+            </div>
+            <img class="letter-stamp" src="assets/stamps/n4.svg" width="48" height="48" alt="勇敢再出发邮票">
+          </header>
+          <h3>勇敢再出发</h3>
+          <div class="letter-body">
+          <p>初中那年夏天，班主任说过一句话。我到了高三，有天夜里又想了起来。</p>
+          <p>「勇敢再出发。」</p>
+          <p>后来我在自己的随笔末尾写下了一句。</p>
+          <p>「我要勇敢再前行。」</p>
+          </div>
+          <footer class="letter-foot">
+            <a href="index.html#n4">打开这张明信片</a>
+          </footer>
+        </article>
+        <article class="letter-card" id="n5" style="--city-ink:#164c5c;--city-tint:#ebf3f5">
+          <header class="letter-head">
+            <div class="letter-meta-group">
+              <span class="code-tag">N5</span>
+              <span class="letter-stop">H05 · 杭州 · 天元公学靠窗的课桌</span>
+            </div>
+            <img class="letter-stamp" src="assets/stamps/n5.svg" width="48" height="48" alt="成年有什么好的邮票">
+          </header>
+          <h3>成年有什么好的</h3>
+          <div class="letter-body">
+          <p>夏天的一个下午，阳光漫过窗户，在桌上铺了一汪金色的光。</p>
+          <p>我问同桌，「你说成年有什么好的」</p>
+          <p>「没有防沉迷了」</p>
+          <p>「好可怕」</p>
+          <p>「可怕什么」</p>
+          <p>「不知道，就是可怕」</p>
+          <p>于是那天，他告诉了我一个秘密。在十八岁生日许的愿望，是一定可以实现的。</p>
+          </div>
+          <footer class="letter-foot">
+            <a href="index.html#n5">打开这张明信片</a>
+          </footer>
+        </article>
+        <article class="letter-card" id="n6" style="--city-ink:#164c5c;--city-tint:#ebf3f5">
+          <header class="letter-head">
+            <div class="letter-meta-group">
+              <span class="code-tag">N6</span>
+              <span class="letter-stop">H08 · 杭州 · 天元公学机房</span>
+            </div>
+            <img class="letter-stamp" src="assets/stamps/n6.svg" width="48" height="48" alt="那天晚上邮票">
+          </header>
+          <h3>那天晚上</h3>
+          <div class="letter-body">
+          <p>有一阵子，机房里没剩几个人。那天晚上，他们又回来了。明明第二天就要比赛了，那一晚却像是明天也只会是很普通的一天。</p>
+          </div>
+          <footer class="letter-foot">
+            <a href="index.html#n6">打开这张明信片</a>
+          </footer>
+        </article>
+        <article class="letter-card" id="n7" style="--city-ink:#9b3522;--city-tint:#f8efec">
+          <header class="letter-head">
+            <div class="letter-meta-group">
+              <span class="code-tag">N7</span>
+              <span class="letter-stop">B01 · 北京 · 秋天的单车</span>
+            </div>
+            <img class="letter-stamp" src="assets/stamps/n7.svg" width="48" height="48" alt="骑得飞快邮票">
+          </header>
+          <h3>骑得飞快</h3>
+          <div class="letter-body">
+          <p>拿了冠军那天，我们一人扫了一辆哈啰单车。北京的秋天，骑得飞快。</p>
+          </div>
+          <footer class="letter-foot">
+            <a href="index.html#n7">打开这张明信片</a>
+          </footer>
+        </article>
+      </div>
+    </section>
+
+    <section class="appendix-block" id="ticket">
+      <div class="appendix-head">
+        <div>
+          <span class="folio-badge">附录四 · 票文</span>
+          <h2>童年饭票</h2>
+        </div>
+        <a class="scene-link" href="index.html#about">回到「关于我」</a>
+      </div>
+      <div class="meal-card">
+        <div class="meal-frame">
+          <div class="meal-head">
+            <span class="meal-kicker">云湾留念 · 票文存根</span>
+            <h3>童年饭票</h3>
+          </div>
+          <p class="meal-lead">小时候，我的游戏有两个暂停键。红烧肉，还有炒年糕。</p>
+          <div class="meal-dishes">
+            <div class="ticket-dish">
+              <span class="dish-name">红烧肉</span>
+              <p>红烧肉上桌。游戏停在这一格，电脑前只剩一把空椅子。</p>
+            </div>
+            <div class="ticket-dish">
+              <span class="dish-name">炒年糕</span>
+              <p>炒年糕上桌。游戏停在这一格，电脑前只剩一把空椅子。</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="appendix-block" id="guide">
+      <div class="appendix-head">
+        <div>
+          <span class="folio-badge">附录五 · 导览</span>
+          <h2>四城简短导览</h2>
+        </div>
+        <a class="scene-link" href="index.html">打开四城街景</a>
+      </div>
+      <p class="guide-intro">四城共有 37 处停靠点。点带下划线的站名，回到上面的作品或信件。点其他站名，直接去街上看看。</p>
+      <div class="guide-grid">
+        <article class="city-card" style="--city-ink:#1c4f3b;--city-tint:#edf4ef">
+          <header class="city-head">
+            <img src="assets/stamps/a.svg" width="54" height="54" alt="安吉城市印章">
+            <div>
+              <div class="city-title-row">
+                <h3>安吉</h3>
+                <span class="city-range">A01–A07（7 处）</span>
+              </div>
+              <a class="city-open" href="index.html?city=a">进入安吉街景</a>
+            </div>
+          </header>
+          <div class="city-featured">
+              <a class="guide-chip" href="#n1"><span>信件 N1</span> · 刚刚好</a>
+              <a class="guide-chip" href="#n2"><span>信件 N2</span> · 还要抓一把</a>
+          </div>
+          <div class="city-stops">
+              <a class="stop-item is-linked" href="#n1"><b>A01</b> 廊柱旁</a>
+              <a class="stop-item is-linked" href="#n2"><b>A02</b> 火坑边</a>
+              <a class="stop-item" href="index.html?stop=A03" aria-label="去安吉的晒笋摊"><b>A03</b> 晒笋摊</a>
+              <a class="stop-item" href="index.html?stop=A04" aria-label="去安吉的茶坡边"><b>A04</b> 茶坡边</a>
+              <a class="stop-item" href="index.html?stop=A05" aria-label="去安吉的石凳"><b>A05</b> 石凳</a>
+              <a class="stop-item" href="index.html?stop=A06" aria-label="去安吉的溪边小水口"><b>A06</b> 溪边小水口</a>
+              <a class="stop-item" href="index.html?stop=A07" aria-label="去安吉的去杭州的桥"><b>A07</b> 去杭州的桥</a>
+          </div>
+        </article>
+        <article class="city-card" style="--city-ink:#164c5c;--city-tint:#ebf3f5">
+          <header class="city-head">
+            <img src="assets/stamps/h.svg" width="54" height="54" alt="杭州城市印章">
+            <div>
+              <div class="city-title-row">
+                <h3>杭州</h3>
+                <span class="city-range">H01–H15（15 处）</span>
+              </div>
+              <a class="city-open" href="index.html?city=h">进入杭州街景</a>
+            </div>
+          </header>
+          <div class="city-featured">
+              <a class="guide-chip" href="#w1"><span>作品 W1</span> · 新识职路</a>
+              <a class="guide-chip" href="#n3"><span>信件 N3</span> · 五零</a>
+              <a class="guide-chip" href="#n4"><span>信件 N4</span> · 勇敢再出发</a>
+              <a class="guide-chip" href="#n5"><span>信件 N5</span> · 成年有什么好的</a>
+              <a class="guide-chip" href="#n6"><span>信件 N6</span> · 那天晚上</a>
+          </div>
+          <div class="city-stops">
+              <a class="stop-item is-linked" href="#n3"><b>H01</b> 树荫里的五零</a>
+              <a class="stop-item" href="index.html?stop=H02" aria-label="去杭州的早餐摊"><b>H02</b> 早餐摊</a>
+              <a class="stop-item is-linked" href="#w3"><b>H03</b> 初中训练窗</a>
+              <a class="stop-item is-linked" href="#n4"><b>H04</b> 初中外廊</a>
+              <a class="stop-item is-linked" href="#n5"><b>H05</b> 天元公学靠窗的课桌</a>
+              <a class="stop-item" href="index.html?stop=H06" aria-label="去杭州的课桌上的魔方"><b>H06</b> 课桌上的魔方</a>
+              <a class="stop-item" href="index.html?stop=H07" aria-label="去杭州的倒计时牌"><b>H07</b> 倒计时牌</a>
+              <a class="stop-item is-linked" href="#n6"><b>H08</b> 天元公学机房</a>
+              <a class="stop-item" href="index.html?stop=H09" aria-label="去杭州的机房白板"><b>H09</b> 机房白板</a>
+              <a class="stop-item is-linked" href="#w1"><b>H10</b> 新识职路</a>
+              <a class="stop-item" href="index.html?stop=H11" aria-label="去杭州的三潭望灯镜"><b>H11</b> 三潭望灯镜</a>
+              <a class="stop-item" href="index.html?stop=H12" aria-label="去杭州的水果铺旁的岔路口"><b>H12</b> 水果铺旁的岔路口</a>
+              <a class="stop-item" href="index.html?stop=H13" aria-label="去杭州的柳岸石凳"><b>H13</b> 柳岸石凳</a>
+              <a class="stop-item" href="index.html?stop=H14" aria-label="去杭州的西湖岸边"><b>H14</b> 西湖岸边</a>
+              <a class="stop-item" href="index.html?stop=H15" aria-label="去杭州的龙井山路"><b>H15</b> 龙井山路</a>
+          </div>
+        </article>
+        <article class="city-card" style="--city-ink:#9b3522;--city-tint:#f8efec">
+          <header class="city-head">
+            <img src="assets/stamps/b.svg" width="54" height="54" alt="北京城市印章">
+            <div>
+              <div class="city-title-row">
+                <h3>北京</h3>
+                <span class="city-range">B01–B07（7 处）</span>
+              </div>
+              <a class="city-open" href="index.html?city=b">进入北京街景</a>
+            </div>
+          </header>
+          <div class="city-featured">
+              <a class="guide-chip" href="#w3"><span>作品 W3</span> · 竞赛作品馆</a>
+              <a class="guide-chip" href="#n7"><span>信件 N7</span> · 骑得飞快</a>
+          </div>
+          <div class="city-stops">
+              <a class="stop-item is-linked" href="#n7"><b>B01</b> 秋天的单车</a>
+              <a class="stop-item" href="index.html?stop=B02" aria-label="去北京的门边花猫"><b>B02</b> 门边花猫</a>
+              <a class="stop-item is-linked" href="#w3"><b>B03</b> 车间门</a>
+              <a class="stop-item is-linked" href="#w3"><b>B04</b> 白线尽头</a>
+              <a class="stop-item is-linked" href="#w3"><b>B05</b> 侧窗</a>
+              <a class="stop-item is-linked" href="#w3"><b>B06</b> 控制台</a>
+              <a class="stop-item" href="index.html?stop=B07" aria-label="去北京的槐树长凳"><b>B07</b> 槐树长凳</a>
+          </div>
+        </article>
+        <article class="city-card" style="--city-ink:#2d3662;--city-tint:#eef0f7">
+          <header class="city-head">
+            <img src="assets/stamps/x.svg" width="54" height="54" alt="湘潭城市印章">
+            <div>
+              <div class="city-title-row">
+                <h3>湘潭</h3>
+                <span class="city-range">X01–X08（8 处）</span>
+              </div>
+              <a class="city-open" href="index.html?city=x">进入湘潭街景</a>
+            </div>
+          </header>
+          <div class="city-featured">
+              <a class="guide-chip" href="#w2"><span>作品 W2</span> · 高铁网络与 5G 终端</a>
+              <a class="guide-chip" href="#w4"><span>作品 W4</span> · PrismAgent</a>
+          </div>
+          <div class="city-stops">
+              <a class="stop-item" href="index.html?stop=X01" aria-label="去湘潭的桥边水尺"><b>X01</b> 桥边水尺</a>
+              <a class="stop-item is-linked" href="#w2"><b>X02</b> 深窗</a>
+              <a class="stop-item is-linked" href="#w2"><b>X03</b> 窗下维修台</a>
+              <a class="stop-item" href="index.html?stop=X04" aria-label="去湘潭的樱花树下"><b>X04</b> 樱花树下</a>
+              <a class="stop-item is-linked" href="#w4"><b>X05</b> 转角工作室</a>
+              <a class="stop-item" href="index.html?stop=X06" aria-label="去湘潭的窑湾伞铺"><b>X06</b> 窑湾伞铺</a>
+              <a class="stop-item" href="index.html?stop=X07" aria-label="去湘潭的糕点摊"><b>X07</b> 糕点摊</a>
+              <a class="stop-item" href="index.html?stop=X08" aria-label="去湘潭的公交亭"><b>X08</b> 公交亭</a>
+          </div>
+        </article>
+      </div>
+    </section>
+    </div>
+  </main>
+
+  <footer class="album-colophon">
+    <span>云湾 · 橘粉的四城邮册 · 作品索引 · 可离线阅读</span>
+    <span class="colophon-links">
+      <a href="index.html">回到四城街景</a>
+      <a href="#top" class="no-print">回到顶部</a>
+    </span>
+  </footer>
+</div>
+</body>
+</html>

@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <defs>
+    <clipPath id="n1-clip">
+      <circle cx="128" cy="128" r="88"/>
+    </clipPath>
+    <mask id="n1-carve" maskUnits="userSpaceOnUse">
+      <rect width="256" height="256" fill="#fff"/>
+      <!-- Organic hand-stamped nicks on outer circular border -->
+      <path d="M52 44l5 5M212 58l-5 5M238 152l-6 2M18 148l6-2" stroke="#000" stroke-width="2.6" stroke-linecap="round"/>
+      <!-- Bamboo pole carved node rings & glossy woodblock longitudinal highlight -->
+      <path d="M148 76l16 12M121 111l16 12M94 146l16 12M67 181l16 12" stroke="#000" stroke-width="3.6" stroke-linecap="round"/>
+      <path d="M159 64L74 176" stroke="#000" stroke-width="3" stroke-linecap="round"/>
+      <!-- Carved hollow centers of tested cut bamboo poles stacked below -->
+      <circle cx="136" cy="187" r="4.4" fill="#000"/>
+      <circle cx="155" cy="187" r="4.4" fill="#000"/>
+      <circle cx="174" cy="187" r="4.4" fill="#000"/>
+      <circle cx="145.5" cy="171" r="4.4" fill="#000"/>
+      <circle cx="164.5" cy="171" r="4.4" fill="#000"/>
+      <!-- Carved fold detail inside fluttering cloth ribbon -->
+      <path d="M138 117c16-4 30 2 44-4" stroke="#000" stroke-width="2.4" stroke-linecap="round"/>
+      <path d="M137 129c14 2 24 9 37 11" stroke="#000" stroke-width="2.4" stroke-linecap="round"/>
+    </mask>
+  </defs>
+
+  <!-- Deep Bamboo Green Ink (#1c4f3b) -->
+  <g fill="none" stroke="#1c4f3b" stroke-linecap="round" stroke-linejoin="round" mask="url(#n1-carve)">
+    <!-- Outer round postmark frame -->
+    <circle cx="128" cy="128" r="114" stroke-width="5.2"/>
+    <!-- Middle beaded postmark ring, open cleanly at bottom for stop code A01 -->
+    <path d="M161 225.5A103 103 0 1 0 95 225.5" stroke-width="2.6" stroke-dasharray="2.4 7.4"/>
+    <!-- Inner scene aperture ring -->
+    <circle cx="128" cy="128" r="91" stroke-width="2.2"/>
+
+    <g clip-path="url(#n1-clip)">
+      <!-- Subtle Anji misty hill & woodblock air lines -->
+      <path d="M44 162q30-11 58-4" stroke-width="1.8" opacity="0.65"/>
+      <path d="M158 82h38M168 91h24" stroke-width="1.6" opacity="0.65"/>
+
+      <!-- Arching Anji bamboo leaves kept cleanly inside aperture -->
+      <path d="M52 108c16-12 32-22 50-34" stroke-width="2.4"/>
+      <path d="M68 96c-6-16 0-29 12-38 2 14-2 27-12 38Z" fill="#1c4f3b" stroke="none"/>
+      <path d="M84 85c4-17 13-28 26-34-2 15-11 26-26 34Z" fill="#1c4f3b" stroke="none"/>
+      <path d="M62 102c-13-1-22-8-26-17 12-1 21 5 26 17Z" fill="#1c4f3b" stroke="none"/>
+      <path d="M94 77c13-9 26-13 37-9-9 9-22 13-37 9Z" fill="#1c4f3b" stroke="none"/>
+
+      <!-- HERO: Leaning segmented bamboo pole ("那根竹竿握着正好") -->
+      <path d="M154 50l17 13L78 186l-17-13Z" fill="#1c4f3b" stroke="none"/>
+      <path d="M145 73l22 17M118 108l22 17M91 143l22 17" stroke-width="3"/>
+
+      <!-- SIGNATURE STORY MOTIF: Knotted cloth ribbon fluttering from middle node -->
+      <ellipse cx="125" cy="119" rx="11" ry="8" transform="rotate(36 125 119)" fill="#1c4f3b" stroke="none"/>
+      <path d="M130 114c20-12 40-2 58-12-4 12-10 20-20 22-14 2-26-4-38 2Z" fill="#1c4f3b" stroke="none"/>
+      <path d="M131 122c16 4 29 15 47 15-6 9-14 13-24 11-11-2-19-11-27-17Z" fill="#1c4f3b" stroke="none"/>
+
+      <!-- STORY MOTIF #2: Compact pyramid of tried & cut bamboo poles ("床底下是一根根试过的竹子") -->
+      <circle cx="136" cy="187" r="9.2" fill="#1c4f3b" stroke="none"/>
+      <circle cx="155" cy="187" r="9.2" fill="#1c4f3b" stroke="none"/>
+      <circle cx="174" cy="187" r="9.2" fill="#1c4f3b" stroke="none"/>
+      <circle cx="145.5" cy="171" r="9.2" fill="#1c4f3b" stroke="none"/>
+      <circle cx="164.5" cy="171" r="9.2" fill="#1c4f3b" stroke="none"/>
+      <path d="M48 198h160" stroke-width="2.6"/>
+    </g>
+  </g>
+
+  <!-- Restrained bottom stop code: ◆ A01 ◆ -->
+  <g fill="none" stroke="#1c4f3b" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M101 231l3.2-3.2 3.2 3.2-3.2 3.2Z" fill="#1c4f3b" stroke="none"/>
+    <path d="M151 231l3.2-3.2 3.2 3.2-3.2 3.2Z" fill="#1c4f3b" stroke="none"/>
+    <!-- A -->
+    <path d="M113.5 236.5l3.8-11 3.8 11M114.9 233h4.8" stroke-width="2.4"/>
+    <!-- 0 -->
+    <rect x="125.5" y="225.5" width="7.4" height="11" rx="3.7" stroke-width="2.4"/>
+    <!-- 1 -->
+    <path d="M138 227.8l2.5-2.3v11M137.8 236.5h5.4" stroke-width="2.4"/>
+  </g>
+</svg>

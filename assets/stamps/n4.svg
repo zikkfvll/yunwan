@@ -1,0 +1,86 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <defs>
+    <clipPath id="n4-clip">
+      <circle cx="128" cy="128" r="88"/>
+    </clipPath>
+    <mask id="n4-carve" maskUnits="userSpaceOnUse">
+      <rect width="256" height="256" fill="#fff"/>
+      <!-- Organic hand-stamped border nicks -->
+      <path d="M58 38l5 5M212 66l-5 4M236 158l-6-1M22 140l6 1" stroke="#000" stroke-width="2.6" stroke-linecap="round"/>
+      <!-- Carved roof tile ribs along the solid corridor eave -->
+      <path d="M54 56l14 14M74 58l14 14M94 60l14 14M114 62l12 12" stroke="#000" stroke-width="2.8" stroke-linecap="round"/>
+      <!-- Carved wood grain line inside corridor pillar -->
+      <path d="M55 82v82" stroke="#000" stroke-width="2.2" stroke-linecap="round"/>
+      <!-- Carved windowsill highlight -->
+      <path d="M46 177h164" stroke="#000" stroke-width="2.4" stroke-linecap="round"/>
+      <!-- Carved central sunlit crease inside folded paper swallow ("勇敢再前行") -->
+      <path d="M198 76l-40 33" stroke="#000" stroke-width="3.2" stroke-linecap="round"/>
+      <path d="M168 106l-6 12" stroke="#000" stroke-width="2.2" stroke-linecap="round"/>
+    </mask>
+  </defs>
+
+  <!-- Deep West Lake Teal Ink (#164c5c) -->
+  <g fill="none" stroke="#164c5c" stroke-linecap="round" stroke-linejoin="round" mask="url(#n4-carve)">
+    <!-- Outer round postmark frame -->
+    <circle cx="128" cy="128" r="114" stroke-width="5.2"/>
+    <!-- Middle beaded postmark ring -->
+    <path d="M161 225.5A103 103 0 1 0 95 225.5" stroke-width="2.6" stroke-dasharray="2.4 7.4"/>
+    <!-- Inner scene aperture ring -->
+    <circle cx="128" cy="128" r="91" stroke-width="2.2"/>
+
+    <g clip-path="url(#n4-clip)">
+      <!-- UPPER-LEFT: Sloped school corridor roof eave ("初中外廊 · 听雨") -->
+      <path d="M36 44l110 23-8 18-102-15Z" fill="#164c5c" stroke="none"/>
+      <rect x="48" y="68" width="14" height="106" fill="#164c5c" stroke="none"/>
+
+      <!-- RAIN STREAKS cleanly framed above/left of the open letter (zero overlap!) -->
+      <g stroke-width="2.2">
+        <path d="M78 88l-7 20M98 91l-6 17M118 94l-5 15M135 90l-5 14"/>
+        <path d="M72 122l-4 13" opacity="0.8"/>
+      </g>
+      <!-- Rain beads clinging under eave -->
+      <g fill="#164c5c" stroke="none">
+        <path d="M84 79c0 4-3 7-3 7s-3-3-3-7a3 3 0 1 1 6 0Z"/>
+        <path d="M108 83c0 4-3 7-3 7s-3-3-3-7a3 3 0 1 1 6 0Z"/>
+        <path d="M130 86c0 4-3 7-3 7s-3-3-3-7a3 3 0 1 1 6 0Z"/>
+      </g>
+
+      <!-- RIGHT-UPPER: Clearing sky sun-rays & folded origami paper swallow ("勇敢再出发") -->
+      <g stroke-width="1.8" opacity="0.72">
+        <path d="M188 50l-10 12M202 62l-12 8M209 80h-13M170 45l-4 13"/>
+      </g>
+      <path d="M142 106l58-31-24 46-12-12-22-3Z" fill="#164c5c" stroke="none"/>
+      <!-- Gentle flight arc trail rising cleanly from the letter -->
+      <path d="M132 124c5-6 9-10 13-13" stroke-width="2.2" stroke-dasharray="3 5"/>
+
+      <!-- CENTER-BOTTOM HERO: Corridor windowsill & half-open envelope ("翻开檐下的信封") -->
+      <rect x="42" y="170" width="172" height="15" rx="3" fill="#164c5c" stroke="none"/>
+      <path d="M62 185v26M86 185v26M110 185v26M134 185v26M158 185v26M182 185v26" stroke-width="3"/>
+
+      <!-- Unsealed open letter envelope resting cleanly on windowsill -->
+      <g>
+        <path d="M80 140l31-19 31 19" stroke-width="3.2"/>
+        <path d="M90 140v-9h42v9" stroke-width="2.6"/>
+        <path d="M98 136h26" stroke-width="2.2"/>
+        <rect x="80" y="140" width="62" height="30" rx="3" stroke-width="3.8"/>
+        <path d="M82 142l29 17 29-17" stroke-width="3"/>
+      </g>
+
+      <!-- Small rain puddle ripple on sill to right of envelope -->
+      <ellipse cx="176" cy="166" rx="13" ry="3.2" stroke-width="2.2"/>
+      <path d="M176 151v8" stroke-width="2" stroke-dasharray="2 4"/>
+    </g>
+  </g>
+
+  <!-- Restrained stop code ◆ H04 ◆ -->
+  <g fill="none" stroke="#164c5c" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M101 231l3.2-3.2 3.2 3.2-3.2 3.2Z" fill="#164c5c" stroke="none"/>
+    <path d="M151 231l3.2-3.2 3.2 3.2-3.2 3.2Z" fill="#164c5c" stroke="none"/>
+    <!-- H -->
+    <path d="M114 225.5v11M121.5 225.5v11M114 231h7.5" stroke-width="2.4"/>
+    <!-- 0 -->
+    <rect x="126.2" y="225.5" width="7.4" height="11" rx="3.7" stroke-width="2.4"/>
+    <!-- 4 -->
+    <path d="M142.8 236.5v-11l-5.8 7.4h7.6" stroke-width="2.4"/>
+  </g>
+</svg>

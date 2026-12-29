@@ -1,0 +1,97 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <defs>
+    <clipPath id="n7-clip">
+      <circle cx="128" cy="128" r="88"/>
+    </clipPath>
+    <mask id="n7-carve" maskUnits="userSpaceOnUse">
+      <rect width="256" height="256" fill="#fff"/>
+      <!-- Organic hand-stamped border nicks -->
+      <path d="M54 42l5 5M212 62l-5 4M236 156l-6-1M20 132l6 0" stroke="#000" stroke-width="2.6" stroke-linecap="round"/>
+      <!-- Carved radiating fan-veins aligned with each rotated ginkgo leaf -->
+      <path d="M84 82l-5-14M84 82l5-14" transform="rotate(-18 84 74)" stroke="#000" stroke-width="1.9" stroke-linecap="round"/>
+      <path d="M126 70l-4-12M126 70l4-12" transform="rotate(14 126 62)" stroke="#000" stroke-width="1.8" stroke-linecap="round"/>
+      <path d="M184 91l-4-12M184 91l4-12" transform="rotate(18 184 82)" stroke="#000" stroke-width="1.8" stroke-linecap="round"/>
+      <!-- Carved wire grid inside bicycle basket -->
+      <path d="M168 106h24M175 98v16M185 98v16" stroke="#000" stroke-width="2" stroke-linecap="round"/>
+    </mask>
+  </defs>
+
+  <!-- Deep Cinnabar Vermilion Ink (#9b3522) -->
+  <g fill="none" stroke="#9b3522" stroke-linecap="round" stroke-linejoin="round" mask="url(#n7-carve)">
+    <!-- Outer round postmark frame -->
+    <circle cx="128" cy="128" r="114" stroke-width="5.2"/>
+    <!-- Middle beaded postmark ring -->
+    <path d="M161 225.5A103 103 0 1 0 95 225.5" stroke-width="2.6" stroke-dasharray="2.4 7.4"/>
+    <!-- Inner scene aperture ring -->
+    <circle cx="128" cy="128" r="91" stroke-width="2.2"/>
+
+    <g clip-path="url(#n7-clip)">
+      <!-- BRISK AUTUMN WIND STREAKS ("北京的秋天，骑得飞快") -->
+      <g stroke-width="2.4">
+        <path d="M44 98h48"/>
+        <path d="M52 112h34"/>
+        <path d="M42 126h24"/>
+      </g>
+
+      <!-- TRUE FAN-SHAPED BEIJING GINKGO LEAVES (wide fluted fan + crisp central V-notch!) -->
+      <!-- Leaf #1 upper-left -->
+      <g transform="rotate(-18 84 74)">
+        <path d="M84 82L67 65c4-7 11-10 15-7l2 6 2-6c4-3 11 0 15 7Z" fill="#9b3522" stroke="none"/>
+        <path d="M84 82v8" stroke-width="2.2"/>
+      </g>
+      <!-- Leaf #2 upper-center -->
+      <g transform="rotate(14 126 62)">
+        <path d="M126 70l-15-15c4-6 10-9 13-6l2 5 2-5c3-3 9 0 13 6Z" fill="#9b3522" stroke="none"/>
+        <path d="M126 70v7" stroke-width="2"/>
+      </g>
+      <!-- Leaf #3 perched right on handlebar / front basket ("车把上卡着一片银杏叶") -->
+      <g transform="rotate(18 184 82)">
+        <path d="M184 91l-15-15c4-6 10-9 13-6l2 5 2-5c3-3 9 0 13 6Z" fill="#9b3522" stroke="none"/>
+        <path d="M184 91v6" stroke-width="2.2"/>
+      </g>
+
+      <!-- HERO: Kinetic Commuter Bicycle with front basket & handlebar bell -->
+      <!-- Rear wheel + subtle fender arc -->
+      <circle cx="84" cy="158" r="27" stroke-width="4.4"/>
+      <path d="M54 148a32 32 0 0 1 48-16" stroke-width="2.6"/>
+      <circle cx="84" cy="158" r="5" fill="#9b3522" stroke="none"/>
+      <path d="M84 134v48M60 158h48M67 141l34 34M101 141l-34 34" stroke-width="1.6" opacity="0.8"/>
+
+      <!-- Front wheel -->
+      <circle cx="174" cy="158" r="27" stroke-width="4.4"/>
+      <circle cx="174" cy="158" r="5" fill="#9b3522" stroke="none"/>
+      <path d="M174 134v48M150 158h48M157 141l34 34M191 141l-34 34" stroke-width="1.6" opacity="0.8"/>
+
+      <!-- Bicycle step-through commuter frame -->
+      <path d="M84 158l38-36h38l-34 36H84Z" stroke-width="4.4"/>
+      <path d="M126 158l-14-54" stroke-width="4.4"/>
+      <path d="M98 103h24c2 0 3 2 1 4l-6 2h-16c-3 0-5-2-3-6Z" fill="#9b3522" stroke="none"/>
+      <!-- Front fork, handlebars & cute classic bicycle bell dome ("按一下车铃") -->
+      <path d="M174 158l-18-58c-2-5-7-8-14-8h-8" stroke-width="4.4"/>
+      <path d="M144 91a5 5 0 0 1 10 0Z" fill="#9b3522" stroke="none"/>
+      <!-- Crank & pedal -->
+      <circle cx="126" cy="158" r="7.5" stroke-width="3.2"/>
+      <path d="M126 158l8 12h8" stroke-width="3"/>
+
+      <!-- Front Basket + peeking postcard corner -->
+      <path d="M164 96h31l-4 22h-24Z" fill="#9b3522" stroke="none"/>
+      <path d="M169 96l2-9 11 2-2 7" stroke-width="2.4"/>
+
+      <!-- Road curb & autumn street streak -->
+      <path d="M44 189h168" stroke-width="3"/>
+      <path d="M62 197h40M136 197h48" stroke-width="2" opacity="0.8"/>
+    </g>
+  </g>
+
+  <!-- Restrained bottom stop code: ◆ B01 ◆ -->
+  <g fill="none" stroke="#9b3522" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M101 231l3.2-3.2 3.2 3.2-3.2 3.2Z" fill="#9b3522" stroke="none"/>
+    <path d="M151 231l3.2-3.2 3.2 3.2-3.2 3.2Z" fill="#9b3522" stroke="none"/>
+    <!-- B -->
+    <path d="M114 225.5v11M114 225.5h4.8a2.6 2.6 0 0 1 0 5.2H114M114 230.7h5.2a2.9 2.9 0 0 1 0 5.8H114" stroke-width="2.4"/>
+    <!-- 0 -->
+    <rect x="126.2" y="225.5" width="7.4" height="11" rx="3.7" stroke-width="2.4"/>
+    <!-- 1 -->
+    <path d="M138.8 227.8l2.5-2.3v11M138.6 236.5h5.4" stroke-width="2.4"/>
+  </g>
+</svg>

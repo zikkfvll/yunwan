@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light">
+<meta name="theme-color" content="#f9f8ef">
+<meta name="description" content="橘粉的个人作品集。从安吉的竹园出发，在杭州、北京和湘潭，看看我做的小程序、机器人和高速移动通信研究。">
+<meta name="referrer" content="no-referrer">
+<title>云湾 · 橘粉的四城邮册</title>
+<link rel="icon" href="assets/mark.svg" type="image/svg+xml">
+<script src="core.js"></script>
+<script src="app.js"></script>
+<link rel="stylesheet" href="bay.css">
+<link rel="stylesheet" href="robot.css">
+<link rel="stylesheet" href="meal.css">
+<link rel="stylesheet" href="control.css">
+<link rel="stylesheet" href="exhibits.css">
+<link rel="stylesheet" href="reader.css">
+<link rel="stylesheet" href="interface.css">
+<script defer src="content.js"></script>
+<script defer src="assets/lib/three.min.js"></script>
+<script defer src="assets/lib/meshopt_decoder.js"></script>
+<script defer src="kit.js"></script>
+<script defer src="plan.js"></script>
+<script defer src="garden.js"></script>
+<script defer src="pavements.js"></script>
+<script defer src="routes.js"></script>
+<script defer src="finish.js"></script>
+<script defer src="models.js"></script>
+<script defer src="assets/lib/fflate.js"></script>
+<script defer src="cast.js"></script>
+<script defer src="assets/rig-hero.js"></script>
+<script defer src="assets/rig-rides.js"></script>
+<script defer src="assets/rig-life.js"></script>
+<script defer src="assets/rig-parked.js"></script>
+<script defer src="assets/rig-dot.js"></script>
+<script defer src="assets/rig-ways.js"></script>
+<script defer src="actor.js"></script>
+<script defer src="rides.js"></script>
+<script defer src="assets/water/bay.js"></script>
+<script defer src="terrain.js"></script>
+<script defer src="street.js"></script>
+<script defer src="life.js"></script>
+<script defer src="assets/rig-petals.js"></script>
+<script defer src="currents.js"></script>
+<script defer src="world.js"></script>
+<script defer src="dot.js"></script>
+<script defer src="motion.js"></script>
+<script defer src="sound.js"></script>
+<script defer src="climate.js"></script>
+<script defer src="peaks.js"></script>
+<script defer src="aviary.js"></script>
+<script defer src="pausepoints.js"></script>
+<script defer src="traffic.js"></script>
+<script defer src="shuttle.js"></script>
+<script defer src="kite.js"></script>
+<script defer src="lotus.js"></script>
+<script defer src="chimes.js"></script>
+<script defer src="drift.js"></script>
+<script defer src="understory.js"></script>
+<script defer src="robot.js"></script>
+<script defer src="meal.js"></script>
+<script defer src="control.js"></script>
+<script defer src="exhibits.js"></script>
+<script defer src="greeting.js"></script>
+<script defer src="reader.js"></script>
+<script defer src="interface.js"></script>
+<script defer src="scenery.js"></script>
+<script defer src="longjing.js"></script>
+<script defer src="grove.js"></script>
+<script defer src="teafields.js"></script>
+<script defer src="tea-hamlet.js"></script>
+<script defer src="hutong.js"></script>
+<script defer src="bamboo-detail.js"></script>
+<script defer src="patina.js"></script>
+<script defer src="westlake.js"></script>
+<script defer src="outing.js"></script>
+<script defer src="west-garden.js"></script>
+</head>
+<body class="opening">
+<main id="bay" aria-label="云湾 · 橘粉的个人主页">
+<nav class="skip"><button id="skip">跳过搭建</button><button data-page="works">直接看作品</button><a href="作品索引.html">一页文字版</a></nav>
+<canvas id="street" aria-label="四城街景。点路面或使用方向键走动，E 互动，Shift 滑板，空格小跳。可以直接从菜单读作品。" tabindex="0"></canvas>
+<div id="sceneOverlay" aria-hidden="true"></div>
+<div id="intro" aria-hidden="true"><h1>安吉</h1></div>
+<p id="dotCue"><span class="roll">滚动</span><span class="swipe">轻划</span>一下，和 Dot 一起搭城<span class="keyCue">。也可按空格或回车开始，按 Esc 跳过。</span></p>
+<div id="markers"></div>
+<div id="hud"></div>
+<div id="toast" role="status" hidden></div>
+<section id="fallback" hidden><div><img src="assets/mark.svg" alt=""><p>云湾　/　橘粉</p><h1>从竹园走到实验室</h1><p>这次街景没能载入。四项作品、七张手记和经历都可以在文字版里读到。</p><a href="作品索引.html">先读文字</a> <button onclick="location.reload()">再试一次</button></div></section>
+<noscript><p class="plain">云湾 · 橘粉　<a href="作品索引.html">阅读无需脚本的作品和寄语</a></p></noscript>
+</main>
+<dialog id="reader" aria-label="云湾阅读"></dialog>
+</body>
+</html>

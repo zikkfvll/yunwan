@@ -1,0 +1,88 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <defs>
+    <mask id="w3-carve" maskUnits="userSpaceOnUse">
+      <rect width="256" height="256" fill="#fff"/>
+      <!-- Organic hand-stamped border nicks -->
+      <path d="M62 17l5 4M190 16l-4 5M240 132l-6 4M17 86l5 4M90 240l4-5" stroke="#000" stroke-width="2.6" stroke-linecap="round"/>
+      <!-- Carved skylight pane ribs on sawtooth workshop roof -->
+      <path d="M64 49l16 15M120 49l16 15M176 49l16 15" stroke="#000" stroke-width="3.2" stroke-linecap="round"/>
+      <path d="M52 58l8 6M108 58l8 6M164 58l8 6" stroke="#000" stroke-width="2" stroke-linecap="round"/>
+      <!-- Carved truss X-cutouts inside solid robot chassis (shifted up 6px for cleaner breathing room) -->
+      <path d="M62 112l24 22M86 112l-24 22M96 112l22 22M118 112l-22 22" stroke="#000" stroke-width="3.2" stroke-linecap="round"/>
+      <!-- Carved wheel hub & rim rings -->
+      <circle cx="68" cy="152" r="11" fill="#000"/>
+      <circle cx="116" cy="152" r="11" fill="#000"/>
+      <!-- Carved diagonal warning stripes on toolbox obstacle -->
+      <path d="M170 167l10 10M180 165l18 18M168 177l16 16" stroke="#000" stroke-width="2.6" stroke-linecap="round"/>
+    </mask>
+  </defs>
+
+  <!-- Deep Cinnabar Vermilion Ink (#9b3522) -->
+  <g fill="none" stroke="#9b3522" stroke-linecap="round" stroke-linejoin="round" mask="url(#w3-carve)">
+    <!-- Outer perforated postage dots -->
+    <rect x="9" y="9" width="238" height="238" rx="18" stroke-width="3.8" stroke-dasharray="1.6 9.6"/>
+    <!-- Main hand-carved square frame -->
+    <rect x="18" y="18" width="220" height="220" rx="13" stroke-width="5.2"/>
+    <!-- Inner frame interrupted at bottom center for B03 -->
+    <path d="M93 229H35a8 8 0 0 1-8-8V35a8 8 0 0 1 8-8h186a8 8 0 0 1 8 8v186a8 8 0 0 1-8 8h-58" stroke-width="2"/>
+    <!-- Corner brackets -->
+    <path d="M34 42v-8h8M222 42v-8h-8M34 214v8h8M222 214v8h-8" stroke-width="2.2"/>
+
+    <!-- UPPER HORIZON: Three-bay Beijing sawtooth workshop roof -->
+    <path d="M40 69V41l48 24V41l48 24V41l48 24h28v6H40Z" fill="#9b3522" stroke="none"/>
+    <path d="M188 45h26M196 53h18" stroke-width="1.8" opacity="0.7"/>
+
+    <!-- HERO: Competition Differential-Drive Robot with front intake roller & gripper -->
+    <!-- Top sensor/IMU mast & autonomous pulse -->
+    <path d="M88 100V84h14v16" stroke-width="3.4"/>
+    <circle cx="95" cy="79" r="3" fill="#9b3522" stroke="none"/>
+    <path d="M84 76a14 14 0 0 1 22 0" stroke-width="2.4"/>
+
+    <!-- Solid chassis body (carved with truss X-bracing via mask) -->
+    <rect x="52" y="102" width="76" height="42" rx="6" fill="#9b3522" stroke="none"/>
+
+    <!-- Front intake roller & articulated gripper claw aiming cleanly at envelope -->
+    <path d="M128 111h20l9-8" stroke-width="4"/>
+    <path d="M128 131h20l9 8" stroke-width="4"/>
+    <ellipse cx="144" cy="121" rx="5.8" ry="12" fill="#9b3522" stroke="none"/>
+
+    <!-- Chunky treaded differential wheels (ample clearance above tabletop guide-line!) -->
+    <circle cx="68" cy="152" r="20" fill="#9b3522" stroke="none"/>
+    <circle cx="116" cy="152" r="20" fill="#9b3522" stroke="none"/>
+    <circle cx="68" cy="152" r="21.5" stroke-width="2.6" stroke-dasharray="3.2 5.2"/>
+    <circle cx="116" cy="152" r="21.5" stroke-width="2.6" stroke-dasharray="3.2 5.2"/>
+
+    <!-- Target Envelope ahead of claw ("一封信过拐角") -->
+    <g transform="rotate(-7 192 114)">
+      <rect x="172" y="99" width="42" height="30" rx="4" stroke-width="3.6"/>
+      <path d="M174 101l19 15 19-15" stroke-width="3.2"/>
+      <path d="M174 127l13-11M212 127l-13-11" stroke-width="1.8"/>
+    </g>
+
+    <!-- Corner Guide-Line & Tabletop Grid ("白线拐角") -->
+    <path d="M40 194h108v-32" stroke-width="3.6" stroke-dasharray="9 6"/>
+    <path d="M141 169l7-9 7 9" stroke-width="3.2"/>
+    <path d="M38 205h180" stroke-width="2.2"/>
+    <path d="M56 205l-6 7M102 205l-3 7M150 205l3 7M196 205l6 7" stroke-width="1.6" opacity="0.75"/>
+
+    <!-- Hatched Toolbox Obstacle in lower-right corner -->
+    <rect x="166" y="163" width="42" height="32" rx="4" fill="#9b3522" stroke="none"/>
+    <path d="M178 163v-6a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4v6" stroke-width="3.4"/>
+  </g>
+
+  <!-- Unmasked crisp wheel axle dots + restrained bottom stop code B03 -->
+  <g fill="none" stroke="#9b3522" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="68" cy="152" r="4.5" fill="#9b3522" stroke="none"/>
+    <circle cx="116" cy="152" r="4.5" fill="#9b3522" stroke="none"/>
+
+    <!-- ◆ B03 ◆ -->
+    <path d="M101 229l3.2-3.2 3.2 3.2-3.2 3.2Z" fill="#9b3522" stroke="none"/>
+    <path d="M151 229l3.2-3.2 3.2 3.2-3.2 3.2Z" fill="#9b3522" stroke="none"/>
+    <!-- B -->
+    <path d="M114 223.5v11M114 223.5h4.8a2.6 2.6 0 0 1 0 5.2H114M114 228.7h5.2a2.9 2.9 0 0 1 0 5.8H114" stroke-width="2.4"/>
+    <!-- 0 -->
+    <rect x="126.2" y="223.5" width="7.4" height="11" rx="3.7" stroke-width="2.4"/>
+    <!-- 3 -->
+    <path d="M138 225.5c.8-1.3 2.1-2 3.8-2 2 0 3.4 1.1 3.4 2.6 0 1.5-1.1 2.4-3 2.6 2 .3 3.2 1.3 3.2 2.9 0 1.8-1.5 2.9-3.6 2.9-1.7 0-3.1-.7-3.8-1.9" stroke-width="2.4"/>
+  </g>
+</svg>

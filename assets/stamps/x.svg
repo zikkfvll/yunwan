@@ -1,0 +1,105 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <defs>
+    <clipPath id="x-clip">
+      <path d="M84 26h88l58 58v94H26V84Z"/>
+    </clipPath>
+    <mask id="x-carve" maskUnits="userSpaceOnUse">
+      <rect width="256" height="256" fill="#fff"/>
+      <!-- Organic hand-stamped border nicks -->
+      <path d="M138 14l-5 4M240 112l-5 4M60 218l5-4M17 136l5-4" stroke="#000" stroke-width="2.6" stroke-linecap="round"/>
+      <!-- Carved luminous tier eaves & window slots on Wanlou Pavilion (万楼五层飞檐) -->
+      <path d="M90 68h28M84 86h40M78 104h52M72 122h64" stroke="#000" stroke-width="2.8" stroke-linecap="round"/>
+      <rect x="99" y="72" width="10" height="8" rx="1" fill="#000"/>
+      <rect x="98" y="90" width="12" height="8" rx="1" fill="#000"/>
+      <rect x="96" y="108" width="16" height="8" rx="1" fill="#000"/>
+      <rect x="95" y="126" width="18" height="10" rx="1" fill="#000"/>
+      <!-- Carved cherry blossom centers & delicate botanical petal-tip notches! -->
+      <circle cx="182" cy="70" r="4" fill="#000"/>
+      <circle cx="158" cy="100" r="2.8" fill="#000"/>
+      <path d="M182 51v4M199 65l-3.5 1.2M192 85l-2.2-3M172 85l2.2-3M165 65l3.5 1.2" stroke="#000" stroke-width="2.2" stroke-linecap="round"/>
+    </mask>
+  </defs>
+
+  <!-- Deep River Indigo Ink (#2d3662) -->
+  <g fill="none" stroke="#2d3662" stroke-linecap="round" stroke-linejoin="round" mask="url(#x-carve)">
+    <!-- Outer perforated octagonal postage dots -->
+    <path d="M77 7h102l70 70v102l-70 70H77L7 179V77Z" stroke-width="3.6" stroke-dasharray="1.5 8.8"/>
+    <!-- Main hand-carved octagonal city crest frame -->
+    <path d="M80 16h96l64 64v96l-64 64H80l-64-64V80Z" stroke-width="5.2"/>
+    <!-- Inner fine octagonal border -->
+    <path d="M84 25h88l59 59v88l-59 59H84l-59-59V84Z" stroke-width="2"/>
+    <!-- Lower city cartouche divider bar -->
+    <path d="M36 182h184" stroke-width="2.6"/>
+
+    <!-- SCENIC VISTA: Wanlou Pavilion (万楼), Xiangjiang Rail Bridge & Blooming Cherry Branch -->
+    <g clip-path="url(#x-clip)">
+      <!-- HERO LEFT-CENTER: Soaring Five-Tier Flying-Eave Wanlou Pavilion (万楼 / 文昌阁) -->
+      <path d="M104 38v10" stroke-width="3.2"/>
+      <!-- Tier 1 -->
+      <path d="M104 45l-18 14h36Z" fill="#2d3662" stroke="none"/>
+      <rect x="92" y="59" width="24" height="9" fill="#2d3662" stroke="none"/>
+      <!-- Tier 2 -->
+      <path d="M80 71c8-2 12-5 14-8h20c2 3 6 6 14 8Z" fill="#2d3662" stroke="none"/>
+      <rect x="86" y="71" width="36" height="14" fill="#2d3662" stroke="none"/>
+      <!-- Tier 3 -->
+      <path d="M72 89c8-2 13-5 15-8h34c2 3 7 6 15 8Z" fill="#2d3662" stroke="none"/>
+      <rect x="80" y="89" width="48" height="14" fill="#2d3662" stroke="none"/>
+      <!-- Tier 4 -->
+      <path d="M64 107c9-2 14-5 17-8h46c3 3 8 6 17 8Z" fill="#2d3662" stroke="none"/>
+      <rect x="74" y="107" width="60" height="14" fill="#2d3662" stroke="none"/>
+      <!-- Tier 5 -->
+      <path d="M56 125c10-2 15-5 18-8h60c3 3 8 6 18 8Z" fill="#2d3662" stroke="none"/>
+      <rect x="68" y="125" width="72" height="16" fill="#2d3662" stroke="none"/>
+
+      <!-- UPPER-RIGHT STORY MOTIF: Blooming Xiangtan Cherry Blossom Twig (樱花 / 绿樱) -->
+      <path d="M222 52c-22 10-42 26-66 50" stroke-width="3.2"/>
+      <path d="M192 68l16 14" stroke-width="2.4"/>
+      <!-- Large 5-petal blossom with botanical tip notches -->
+      <g fill="#2d3662" stroke="none">
+        <ellipse cx="182" cy="59" rx="5.4" ry="7.8"/>
+        <ellipse cx="192" cy="67" rx="5.4" ry="7.8" transform="rotate(72 192 67)"/>
+        <ellipse cx="188" cy="79" rx="5.4" ry="7.8" transform="rotate(144 188 79)"/>
+        <ellipse cx="176" cy="79" rx="5.4" ry="7.8" transform="rotate(216 176 79)"/>
+        <ellipse cx="172" cy="67" rx="5.4" ry="7.8" transform="rotate(288 172 67)"/>
+      </g>
+      <!-- Smaller 5-petal blossom -->
+      <g fill="#2d3662" stroke="none">
+        <ellipse cx="158" cy="92" rx="3.9" ry="5.6"/>
+        <ellipse cx="166" cy="98" rx="3.9" ry="5.6" transform="rotate(72 166 98)"/>
+        <ellipse cx="163" cy="107" rx="3.9" ry="5.6" transform="rotate(144 163 107)"/>
+        <ellipse cx="153" cy="107" rx="3.9" ry="5.6" transform="rotate(216 153 107)"/>
+        <ellipse cx="150" cy="98" rx="3.9" ry="5.6" transform="rotate(288 150 98)"/>
+      </g>
+      <circle cx="209" cy="83" r="4" fill="#2d3662" stroke="none"/>
+
+      <!-- FOREGROUND: Xiangjiang Iron Truss Railway Bridge & River Waves -->
+      <path d="M32 142h192M32 156h192" stroke-width="3.2"/>
+      <path d="M40 156l14-14 14 14 14-14 14 14 14-14 14 14 14-14 14 14 14-14 14 14 14-14 14 14" stroke-width="2.2"/>
+      <path d="M68 156v12M138 156v12M194 156v12" stroke-width="4.4"/>
+
+      <!-- Flowing Xiangjiang river ripples & subtle Wanlou reflection shimmer -->
+      <path d="M36 168c22-4 40 4 62 0s42-4 62 0 38 4 60 0" stroke-width="2.4"/>
+      <path d="M54 176c22-3 40 3 62 0s42-3 62 0 24 2 34 0" stroke-width="2"/>
+    </g>
+  </g>
+
+  <!-- LOWER CARTOUCHE: Clean airy hand-carved city name「湘潭」+ postal wave ticks -->
+  <g fill="none" stroke="#2d3662" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M58 203q6-4 12 0t12 0M58 211q6-4 12 0t12 0" stroke-width="2"/>
+    <path d="M174 203q6-4 12 0t12 0M174 211q6-4 12 0t12 0" stroke-width="2"/>
+
+    <!-- 湘 (clean airy woodblock spacing) -->
+    <path d="M93 197l3 2M92 204.5l3 2M93 218.5l3.5-7" stroke-width="2.6"/>
+    <path d="M100 202.5h8.5M104.5 194.5v25M104.5 203.5l-4 9.5M104.5 206l3 4" stroke-width="2.5"/>
+    <rect x="112.5" y="196.5" width="9.5" height="22" rx="1" stroke-width="2.5"/>
+    <path d="M112.5 203.5h9.5M112.5 211h9.5" stroke-width="2.2"/>
+
+    <!-- 潭 (opened interior gaps for crisp 72px readability!) -->
+    <path d="M133.5 197l3 2M132.5 204.5l3 2M133.5 218.5l3.5-7" stroke-width="2.6"/>
+    <!-- 覃 simplified & opened cleanly -->
+    <path d="M142 195h20" stroke-width="2.5"/>
+    <path d="M143 199.5h18v4.5h-18Z" stroke-width="2.2"/>
+    <rect x="144.5" y="207.5" width="15" height="6.5" rx="0.8" stroke-width="2.2"/>
+    <path d="M141.5 217.5h21M152 214v7" stroke-width="2.4"/>
+  </g>
+</svg>
