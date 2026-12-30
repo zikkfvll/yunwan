@@ -67,7 +67,90 @@ function* earth(){
  for(const [m,c] of tiles.values()){
   if(++budget%26===0)yield
   const g=m.finish(false);towns[c].add(g);const s=g.children[0]?.geometry?.boundingSphere
+  // Grass is built directly in town coordinates. Dot still updates the
+  // root explicitly when growing the opening, forcing its fixed children.
+  g.matrixAutoUpdate=false
+  for(const mesh of g.children)mesh.matrixAutoUpdate=false
   if(s)groups.push([g,s.center.x,s.center.z,s.radius])
+ }
+}
+// Each tile keeps its mesh, contact field, local bounds, and exact index
+// interval. Share static arrays only among neighbours that enter the first
+// view together. This avoids loading a distant tile on a direct arrival.
+function* packGrass(view){
+ const {camera,scene}=view,clip=new T.Frustum(),pv=new T.Matrix4()
+ const project=()=>clip.setFromProjectionMatrix(pv.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
+ project()
+ const pending=[],packets=[],changed=[]
+ for(const [g,x,z,r] of groups){
+  const o=g.children[0],geo=o.geometry,p=geo.boundingSphere.center
+  const near=hypot(view.mid.x-x,view.mid.z-z)<r+max(view.w,view.h)*1.09&&clip.intersectsObject(o)
+  pending.push({o,geo,near,u:view.right.dot(p),v:view.back.dot(p),d:view.eye.dot(p),
+    n:geo.attributes.position.count,count:geo.index.count})
+ }
+ pending.sort((a,b)=>a.n-b.n)
+ yield
+ while(pending.length){
+  const seed=pending.pop(),batch=[seed]
+  let n=seed.n,total=seed.count
+  for(let i=pending.length-1;i>=0;i--){
+   const q=pending[i]
+   if(q.near!==seed.near||q.o.parent.parent!==seed.o.parent.parent||n+q.n>26500)continue
+   const u=q.u-seed.u,v=q.v-seed.v
+   if(u*u+.25*v*v>400)continue
+   n+=q.n;total+=q.count
+   batch.push(q);pending.splice(i,1)
+  }
+  if(batch.length<2)continue
+  // Opaque grass faces retain the front-to-back direction of the fixed lens.
+  batch.sort((a,b)=>b.d-a.d)
+  for(const key of ['position','normal','color']){
+   const data=new Float32Array(n*3),attr=new T.BufferAttribute(data,3)
+   let at=0
+   for(const {geo,n} of batch){
+    data.set(geo.attributes[key].array,at);at+=n*3
+    geo.setAttribute(key,attr)
+   }
+  }
+  const index=new Uint16Array(total),ix=new T.BufferAttribute(index,1)
+  let base=0,start=0
+  for(const {geo,n,count} of batch){
+   const src=geo.index.array
+   for(let i=0;i<count;i++)index[start+i]=base+src[i]
+   geo.setIndex(ix);geo.setDrawRange(start,count)
+   base+=n;start+=count
+  }
+  packets.push(batch)
+  yield
+ }
+ // Only expand a visible tile over consecutive visible intervals. Restore
+ // the graph after drawing, including for later Dot and alternate cameras.
+ function restore(){
+  for(const tile of changed){tile.o.visible=true;tile.geo.drawRange.count=tile.count}
+  changed.length=0
+ }
+ const before=scene.onBeforeRender,after=scene.onAfterRender
+ scene.onBeforeRender=function(r,s,cam,...args){
+  if(changed.length)restore()
+  before.call(this,r,s,cam,...args)
+  if(cam!==camera||S.opening||!view.town.visible||max(view.w,view.h)<72)return
+  project()
+  for(const batch of packets){
+   let head=null
+   for(const tile of batch){
+    const {o,geo}=tile
+    if(!o.visible||!o.parent.visible||!o.parent.parent.visible||!o.layers.test(cam.layers)||
+       o.material!==sheet||o.castShadow||!clip.intersectsObject(o)){head=null;continue}
+    if(!head){head=tile;continue}
+    if(head.geo.drawRange.count===head.count)changed.push(head)
+    head.geo.drawRange.count+=tile.count
+    o.visible=false;changed.push(tile)
+   }
+  }
+ }
+ scene.onAfterRender=function(r,s,cam,...args){
+  if(changed.length)restore()
+  after.call(this,r,s,cam,...args)
  }
 }
 function orchard(){
@@ -699,6 +782,13 @@ function* assemble(root){
  for(let i=0;i<4;i++){let g=new T.Group();g.name=plan.towns[i];g.matrixAutoUpdate=false;towns.push(g);root.add(g)}
  yield* earth()
  yield;orchard();yield;poles();props();yield;lake();signs();fitCounters()
+ // Only freeze surveyed fittings. Keep the boats, roasting tray,
+ // fire, and train indicator on their animated transforms.
+ for(const district of towns)for(const o of district.children){
+  if(o===scenes['翻匾']||o===scenes['火光']||o===recorder||waters.includes(o))continue
+  if(o.name.startsWith('岸草 '))continue
+  o.traverse(part=>{part.updateMatrix();part.matrixAutoUpdate=false})
+ }
 }
 function init(root){for(const _ of assemble(root)){}}
 
@@ -713,5 +803,5 @@ function update(dt,p){
  for(const q of waters){q.rotation.z=sin(t*1.376+q.position.x)*.024;q.position.y=-.853+.036*sin(t+q.position.z)}
  Bay.Shuttle?.update(dt,p);updateReceiver(Bay.Shuttle?.trains?.[0])
 }
-Bay.Street={init,assemble,sample,scenes,cull,update,towns,get trains(){return Bay.Shuttle?.trains||[]},waters}
+Bay.Street={packGrass,init,assemble,sample,scenes,cull,update,towns,get trains(){return Bay.Shuttle?.trains||[]},waters}
 })()

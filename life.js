@@ -32,7 +32,9 @@ const landmarks=Object.create(null),locals=[],visitors=[],birds=[],seats=Object.
 let dog,cat,town,t=0
 function visible(p,city,root,extra=0){
  const view=Bay.View
- return root.visible=!!view.arrived.has(city)&&dist(p,root.position)<max(view.w||47,(view.h||32)*1.3)+extra
+ // A hidden resident has no visible joints or contact shadow. Its next
+ // pose re-enables the entire rig before world-space queries and drawing.
+ return root.matrixWorldAutoUpdate=root.visible=!!view.arrived.has(city)&&dist(p,root.position)<max(view.w||47,(view.h||32)*1.3)+extra
 }
 function makePet(id,isDog){
  const s=stops[id],a=map.animal?.[id],x=a?.x??a?.[0]??s.x-(isDog?2.34:1.73),z=a?.z??a?.[1]??s.z+(isDog?.03:0)

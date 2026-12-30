@@ -1724,7 +1724,7 @@ function update(dt,p=Bay.player){
  const climate=Bay.Climate,level=max(climate?.lamps||0,.322*(climate?.rain||0))
  let front=null
  for(const c of cars){
-  c.root.visible=!!(!view.mid||view.overview||hypot(view.mid.x-c.x,view.mid.z-c.z)<max(view.w,view.h)*1.301+12)
+  c.root.matrixWorldAutoUpdate=c.root.visible=!!(!view.mid||view.overview||hypot(view.mid.x-c.x,view.mid.z-c.z)<max(view.w,view.h)*1.301+12)
   if(c.root.visible)show(c,level,climate?.weather==='rain')
   if(c.wait>0&&(!front||front.wait<c.wait))front=c
  }
@@ -1733,7 +1733,7 @@ function update(dt,p=Bay.player){
 function init(v){for(const _ of assemble(v)){}}
 function* assemble(v){
  if(group)return
- view=v;group=new T.Group();group.name='街区交通';v.town.add(group)
+ view=v;group=new T.Group();group.name='街区交通';group.matrixAutoUpdate=false;v.town.add(group)
  sign=caption();installPlatforms()
  for(const [i,spec] of fleet.entries()){
   yield

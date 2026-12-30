@@ -193,6 +193,7 @@ async function primeView(){
   // The first click can unfold either vehicle before an idle callback
   // runs. Link their two programs in parallel with the first street.
   Bay.player?.vehicle?.root?.traverse(o=>visit(o,false,true))
+  visit(Bay.Climate?.prepareCycle?.(),false,true)
   // A tree may enter either pass alone or as part of a grove. Prepare
   // its foreground cutaway too, before the rider takes the first step.
   for(const e of V.plantings)if(e.root.visible&&e.page?.visible){
@@ -363,6 +364,7 @@ function warmMaterials(){
  }
  function gather(){
   Bay.Grove?.prepare?.()
+  Bay.Climate?.prepareCycle?.()
   V.scene.traverse(o=>{
    // During the drawing, prepare only static attributes already decoded
    // locally. No extra model request and no clipping or LOD change.

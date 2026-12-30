@@ -54,6 +54,7 @@ function* populate(body){
  Bay.Dot?.init()
  if(player?.root)town.add(player.root)
  resize();reset(player)
+ if(Bay.Street?.packGrass)yield* Bay.Street.packGrass(view)
  Bay.WestLake?.init(view)
  // Decode irradiance concurrently with the roads and actors. This is
  // the first point where a texture actually depends on those bytes.

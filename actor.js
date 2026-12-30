@@ -17,72 +17,74 @@ function bind(ob,start,end,length){
  ob.position.copy(start);axis.copy(end).sub(start);ob.scale.y=axis.length()/length
  ob.quaternion.setFromUnitVectors(down,axis.normalize())
 }
+// Defer Float32 rounding until after saddle clearance and the seam.
+function contact(x,d,dz,later,sw,k){
+ let r
+ if(d<=.582){
+  r=.072
+  if(d<.535&&abs(dz)<.273)r=max(r,.094*step(.535,.458,d)*step(.273,.195,abs(dz)))
+ }else{
+  const cap=step(.978,.938,d)
+  r=max(.036*cap*step(.95,.85,d),.072*step(.69,.582,d))
+  if(d>.778&&dz<.119)r=max(r,.081*step(.119,-.046,dz)*cap*step(.778,.862,d))
+  if(d<.922&&dz<.091)r=max(r,.057*step(.922,.856,d)*step(.091,-.03,dz))
+ }
+ if(later<r+.015){
+  const amount=max(r-later,0)+.00325*max(0,1-abs(r-later)/.015)**2
+  return x+k*amount*sw
+ }
+ return x
+}
 function trouser(k,mesh){
  const geo=mesh.geometry,coords=geo.attributes.position,normals=geo.attributes.normal
- const A=coords.array.slice(),B=normals.array.slice(),w=new Float32Array(coords.count)
- // These six cloth weights only depend on the rest pose. The blend around
- // the knee keeps the original Float32 rounding of the imported garment.
- const weights=new Float64Array(6*coords.count)
+ const A=coords.array.slice(),B=normals.array.slice()
+ // Seams may duplicate a vertex. Share work only for six identical Float32
+ // bit patterns, including signed zero. The mesh retains every original index.
+ const aa=new Uint32Array(A.buffer),bb=new Uint32Array(B.buffer)
+ const seen=new Uint32Array(2**Math.ceil(Math.log2(2*coords.count))),mask=seen.length-1
+ const repeat=[],shin=[],kneeBlend=[],thigh=[]
  for(let i=0;i<coords.count;i++){
-  const y=A[i*3+1],j=i*6
-  w[i]=step(.413,.578,y)
-  weights[j]=step(.389,.102,y)*.74
-  weights[j+1]=.32*w[i]*(1-w[i])
-  weights[j+2]=step(.69,.88,y)
-  weights[j+3]=step(.4,.106,y)
-  weights[j+4]=step(.721,.879,y)
-  weights[j+5]=step(.649,.715,y)
+  const j=i*3
+  const key=Math.imul(aa[j],33)^Math.imul(aa[j+1],257)^aa[j+2]^bb[j]
+  let h=(key^(key>>>16))&mask
+  let p
+  while(seen[h]){
+   p=seen[h]-1
+   if(aa[j]===aa[p]&&aa[j+1]===aa[p+1]&&aa[j+2]===aa[p+2]&&
+      bb[j]===bb[p]&&bb[j+1]===bb[p+1]&&bb[j+2]===bb[p+2])break
+   h=(h+1)&mask
+  }
+  if(seen[h]){repeat.push(j,p);continue}
+  seen[h]=j+1
+  // The original knee weight is rounded to Float32 before blending.
+  const w=Math.fround(step(.413,.578,A[j+1]))
+  if(w===0)shin.push(j)
+  else if(w===1)thigh.push(j)
+  else kneeBlend.push(j)
  }
- const a=V(),c=V(),n=V(),top=Q(),bottom=Q(),upper=V(),lower=V()
- const U=new T.Matrix3(),L=new T.Matrix3(),rotation=new T.Matrix4(),blend=new Float64Array(9)
+ // The three ranges use disjoint sets of weights. Store each vertex's
+ // coefficients together, in traversal order, with no per-frame allocation.
+ const copied=Uint32Array.from(repeat),order=Uint32Array.from(shin.concat(kneeBlend,thigh))
+ const lo=shin.length,hi=lo+kneeBlend.length,weights=new Float64Array(3*order.length)
+ for(let q=0;q<order.length;q++){
+  const y=A[order[q]+1],t=q*3
+  if(q<lo){
+   weights[t]=step(.389,.102,y)*.74
+   weights[t+1]=step(.4,.106,y)
+  }else if(q<hi){
+   const w=Math.fround(step(.413,.578,y))
+   weights[t]=1-w
+   weights[t+1]=.32*w*(1-w)
+  }else{
+   weights[t]=step(.69,.88,y)
+   weights[t+1]=step(.721,.879,y)
+   weights[t+2]=step(.649,.715,y)
+  }
+ }
+ const top=Q(),bottom=Q(),upper=V(),lower=V()
+ const U=new T.Matrix3(),L=new T.Matrix3(),rotation=new T.Matrix4()
  const lastH=V(),lastK=V(),lastA=V()
  let lastTwist,lastWeight,lastX,lastZ,lastBank
- // Solve the contact constraint separately from the two-bone blend.
- // Keep double precision until the final write, including the inner seam.
- const drape=new Float64Array(A.length)
- function contact(saddle){
-  for(let j=0;j<drape.length;j+=3){
-   a.fromArray(drape,j)
-   // Tailor the inside seams over the saddle, down tube, stays and
-   // swept crank. A soft constraint presses only the inner cloth panel.
-   if(a.y<.978){
-     const d=a.y,dz=a.z-saddle.z,later=k*(a.x-saddle.x+saddle.bank*d)
-     if(later<.109){
-      // Below the lower stay the .072 clearance dominates all other
-      // supports except the crank. Higher up the crank term vanishes.
-      let r
-      if(d<=.582){
-       r=.072
-       if(d<.535&&abs(dz)<.273)r=max(r,.094*step(.535,.458,d)*step(.273,.195,abs(dz)))
-      }else{
-       const cap=step(.978,.938,d)
-       r=max(.036*cap*step(.95,.85,d),.072*step(.69,.582,d))
-       if(d>.778&&dz<.119)r=max(r,.081*step(.119,-.046,dz)*cap*step(.778,.862,d))
-       if(d<.922&&dz<.091)r=max(r,.057*step(.922,.856,d)*step(.091,-.03,dz))
-      }
-      if(later<r+.015){
-       const amount=max(r-later,0)+.00325*max(0,1-abs(r-later)/.015)**2
-       a.x+=k*amount*saddle.weight
-      }
-     }
-   }
-   drape[j]=a.x
-  }
- }
- function finish(centre,pos){
-  for(let j=0;j<drape.length;j+=3){
-   const y=A[j+1]
-   a.fromArray(drape,j)
-   // The two sewn panels share the pelvis centreline. Even the inside
-   // pocket trim stays on its own side when the hip is flexed.
-   if(y>.649){
-     const gap=k*(a.x-centre)
-     if(gap<.0024)a.x+=k*weights[2*j+5]*(.00019+.5*(gap-.00019+sqrt((gap-.00019)**2+.00000023))-gap)
-   }
-
-   pos[j]=a.x;pos[j+1]=a.y;pos[j+2]=a.z
-  }
- }
  function skin(hip,knee,ankle,twist,saddle){
   // Reuse only exactly equal local poses, never approximate a moving leg.
   const sw=saddle?.weight||0
@@ -90,6 +92,41 @@ function trouser(k,mesh){
      lastH.equals(hip)&&lastK.equals(knee)&&lastA.equals(ankle))return
   lastTwist=twist;lastWeight=sw;lastH.copy(hip);lastK.copy(knee);lastA.copy(ankle)
   if(sw){lastX=saddle.x;lastZ=saddle.z;lastBank=saddle.bank}
+  deform(hip,knee,ankle,twist)
+  if(sw)seat(sw,lastX,lastZ,lastBank)
+  finish(hip.x-k*(.085+.018*sw))
+ }
+ // The two-bone solve is shared by walking and riding. Saddle constraints
+ // run only while seated. Preserve doubles through the seam and final cast.
+ const cloth=new Float64Array(order.length*3)
+ function seat(sw,sx,sz,bank){
+  for(let t=0;t<cloth.length;t+=3){
+   const py=cloth[t+1]
+   if(py<.978){
+    const px=cloth[t],later=k*(px-sx+bank*py)
+    if(later<.109)cloth[t]=contact(px,py,cloth[t+2]-sz,later,sw,k)
+   }
+  }
+ }
+ function finish(centre){
+  const pos=coords.array,nor=normals.array
+  for(let q=0;q<order.length;q++){
+   const j=order[q],t=q*3
+   let px=cloth[t]
+   if(q>=hi&&A[j+1]>.649){
+    const gap=k*(px-centre)
+    if(gap<.0024)px+=k*weights[t+2]*(.00019+.5*(gap-.00019+sqrt((gap-.00019)**2+.00000023))-gap)
+   }
+   pos[j]=px;pos[j+1]=cloth[t+1];pos[j+2]=cloth[t+2]
+  }
+  for(let i=0;i<copied.length;i+=2){
+   const j=copied[i],t=copied[i+1]
+   pos[j]=pos[t];pos[j+1]=pos[t+1];pos[j+2]=pos[t+2]
+   nor[j]=nor[t];nor[j+1]=nor[t+1];nor[j+2]=nor[t+2]
+  }
+  coords.needsUpdate=normals.needsUpdate=true
+ }
+ function deform(hip,knee,ankle,twist){
   top.setFromUnitVectors(down,axis.copy(knee).sub(hip).normalize())
   bottom.setFromUnitVectors(down,axis.copy(ankle).sub(knee).normalize())
   // Both rest positions and normals use the same two rotations. A weighted
@@ -99,41 +136,92 @@ function trouser(k,mesh){
   upper.copy(hip).sub(knee).add(axis.set(0,-.412,0).applyQuaternion(top))
   lower.copy(ankle).sub(knee).add(axis.set(0,.41,0).applyQuaternion(bottom))
   const lean=sin(twist*.5),flat=cos(twist*.5),twisted=abs(twist)>.003
-  const flex=1-abs(top.dot(bottom)),centre=hip.x-k*(.085+.018*sw)
-  const pos=coords.array,nor=normals.array
-  for(let i=0,j=0,t=0;i<coords.count;i++,j+=3,t+=6){
-   const x=A[j],y=A[j+1],z=A[j+2],h=w[i],pinned=weights[t+4]
+  const flex=1-abs(top.dot(bottom))
+  const nor=normals.array
+  lowerLeg(low,knee,ankle,twisted,lean,flat,nor)
+  bendJoint(up,low,knee,flex,nor)
+  upperLeg(up,knee,hip,nor)
+ }
+ function lowerLeg(low,knee,ankle,twisted,lean,flat,nor){
+  // Each range applies only the constraints active at its rest heights.
+  // Keep positions in double precision through contact and seam adjustment.
+  // Shin
+  for(let q=0;q<lo;q++){
+   const j=order[q],t=q*3
+   const x=A[j],y=A[j+1],z=A[j+2]
    let ax=x,az=z
    if(y<.389&&twisted){
     const l=weights[t]
     ax=x+(x*(flat-1)+z*lean)*l;az=z+(z*(flat-1)-x*lean)*l
    }
-   let mat=h===1?up:low
-   if(h>0&&h<1){
-    for(let u=0;u<9;u++)blend[u]=up[u]+(low[u]-up[u])*(1-h)
-    mat=blend
-   }
-   const ay=y-.49,factor=1+weights[t+1]*flex
-   a.set(mat[0]*ax+mat[3]*ay+mat[6]*az,
-         mat[1]*ax+mat[4]*ay+mat[7]*az,
-         mat[2]*ax+mat[5]*ay+mat[8]*az).multiplyScalar(factor).add(knee)
-   if(y>.69)a.addScaledVector(upper,weights[t+2])
+   const ay=y-.49
+   let px=(low[0]*ax+low[3]*ay+low[6]*az)+knee.x
+   let py=(low[1]*ax+low[4]*ay+low[7]*az)+knee.y
+   let pz=(low[2]*ax+low[5]*ay+low[8]*az)+knee.z
    if(y<.4){
-    a.addScaledVector(lower,weights[t+3])
-    if(y<.143)a.y=max(ankle.y-.011,a.y)
+    const r=weights[t+1]
+    px+=lower.x*r;py+=lower.y*r;pz+=lower.z*r
+    if(y<.143)py=max(ankle.y-.011,py)
    }
-   if(pinned>0)a.lerp(c.set(x,y-.902,z).add(hip),pinned)
-   drape[j]=a.x;drape[j+1]=a.y;drape[j+2]=a.z
+   cloth[t]=px;cloth[t+1]=py;cloth[t+2]=pz
    const nx=B[j],ny=B[j+1],nz=B[j+2]
-   n.set(mat[0]*nx+mat[3]*ny+mat[6]*nz,
-         mat[1]*nx+mat[4]*ny+mat[7]*nz,
-         mat[2]*nx+mat[5]*ny+mat[8]*nz).normalize()
-   if(pinned>0)n.lerp(c.fromArray(B,j),pinned).normalize()
-   nor[j]=n.x;nor[j+1]=n.y;nor[j+2]=n.z
+   const dx=low[0]*nx+low[3]*ny+low[6]*nz
+   const dy=low[1]*nx+low[4]*ny+low[7]*nz
+   const dz=low[2]*nx+low[5]*ny+low[8]*nz
+   const r=1/(sqrt(dx*dx+dy*dy+dz*dz)||1)
+   nor[j]=dx*r;nor[j+1]=dy*r;nor[j+2]=dz*r
   }
-  if(sw)contact(saddle)
-  finish(centre,pos)
-  coords.needsUpdate=normals.needsUpdate=true
+ }
+ function bendJoint(up,low,knee,flex,nor){
+  // Knee blend
+  for(let q=lo;q<hi;q++){
+   const j=order[q],t=q*3
+   const x=A[j],y=A[j+1],z=A[j+2],h=weights[t]
+   const m0=up[0]+(low[0]-up[0])*h,m1=up[1]+(low[1]-up[1])*h,m2=up[2]+(low[2]-up[2])*h
+   const m3=up[3]+(low[3]-up[3])*h,m4=up[4]+(low[4]-up[4])*h,m5=up[5]+(low[5]-up[5])*h
+   const m6=up[6]+(low[6]-up[6])*h,m7=up[7]+(low[7]-up[7])*h,m8=up[8]+(low[8]-up[8])*h
+   const ay=y-.49,factor=1+weights[t+1]*flex
+   let px=(m0*x+m3*ay+m6*z)*factor+knee.x
+   const py=(m1*x+m4*ay+m7*z)*factor+knee.y
+   const pz=(m2*x+m5*ay+m8*z)*factor+knee.z
+   cloth[t]=px;cloth[t+1]=py;cloth[t+2]=pz
+   const nx=B[j],ny=B[j+1],nz=B[j+2]
+   const dx=m0*nx+m3*ny+m6*nz
+   const dy=m1*nx+m4*ny+m7*nz
+   const dz=m2*nx+m5*ny+m8*nz
+   const r=1/(sqrt(dx*dx+dy*dy+dz*dz)||1)
+   nor[j]=dx*r;nor[j+1]=dy*r;nor[j+2]=dz*r
+  }
+ }
+ function upperLeg(up,knee,hip,nor){
+  // Thigh
+  for(let q=hi;q<order.length;q++){
+   const j=order[q],t=q*3
+   const x=A[j],y=A[j+1],z=A[j+2],pinned=weights[t+1]
+   const ay=y-.49
+   let px=(up[0]*x+up[3]*ay+up[6]*z)+knee.x
+   let py=(up[1]*x+up[4]*ay+up[7]*z)+knee.y
+   let pz=(up[2]*x+up[5]*ay+up[8]*z)+knee.z
+   if(y>.69){
+    const r=weights[t]
+    px+=upper.x*r;py+=upper.y*r;pz+=upper.z*r
+   }
+   if(pinned>0){
+    px+=(x+hip.x-px)*pinned;py+=(y-.902+hip.y-py)*pinned;pz+=(z+hip.z-pz)*pinned
+   }
+   cloth[t]=px;cloth[t+1]=py;cloth[t+2]=pz
+   const nx=B[j],ny=B[j+1],nz=B[j+2]
+   let dx=up[0]*nx+up[3]*ny+up[6]*nz
+   let dy=up[1]*nx+up[4]*ny+up[7]*nz
+   let dz=up[2]*nx+up[5]*ny+up[8]*nz
+   let r=1/(sqrt(dx*dx+dy*dy+dz*dz)||1)
+   if(pinned>0){
+    dx*=r;dy*=r;dz*=r
+    dx+=(nx-dx)*pinned;dy+=(ny-dy)*pinned;dz+=(nz-dz)*pinned
+    r=1/(sqrt(dx*dx+dy*dy+dz*dz)||1)
+   }
+   nor[j]=dx*r;nor[j+1]=dy*r;nor[j+2]=dz*r
+  }
  }
  return skin
 }

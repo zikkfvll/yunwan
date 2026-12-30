@@ -272,6 +272,7 @@ async function runPayload(event){
   buffers.push(payload.v.buffer)
   if(payload.normals)buffers.push(payload.normals.buffer)
   else if(payload.rooms)buffers.push(payload.rooms.buffer)
+  paintBlock(payload,buffers)
   self.postMessage({id,payload},buffers)
  }catch{self.postMessage({id})}
 }
@@ -296,6 +297,7 @@ function loadPayload(id,body,compact=false){
    const source=['"use strict";\n',localDecoder,'\nconst T={BufferAttribute:class{constructor(array){this.array=array}}}, {sin,min,max,floor}=Math;\n',
     'const panes=',code.startsWith('function panes(')?code:'null',';\nconst bytes=',Bay.bytes.toString(),';\n',
     streetCanopy.toString(),'\n',trimCrown.toString(),'\n',crownProfile.toString(),'\n',forestPayload.toString(),'\n',
+    'const printed=new Set();\n',plateKey.toString(),'\n',paintPlate.toString(),'\n',paintBlock.toString(),'\n',
     readPayload.toString(),'\n',shapePayload.toString(),'\n',roomPayload.toString(),'\n',packPayload.toString(),'\nself.onmessage=',runPayload.toString(),';']
    const url=URL.createObjectURL(new Blob(source,{type:'text/javascript'}))
    try{modelWorker=new Worker(url,{name:'Yunwan GLB'})}finally{URL.revokeObjectURL(url)}
@@ -345,6 +347,10 @@ async function read(id){
  }
  compressed.delete(id)
  const asset=unwrapPayload(payload)
+ if(payload.plates)for(const [key,bitmap] of payload.plates){
+  if(signArt.has(key)||plateBitmaps.has(key))bitmap.close()
+  else plateBitmaps.set(key,bitmap)
+ }
  if(payload.plants)asset.plants=new Map(payload.plants)
  asset.ms=now()-t;catalog.set(id,asset);
  if(!metered&&!Bay.test&&Bay.state?.started&&id.endsWith('-d')&&asset.plants?.size)stageCrown(asset)
@@ -509,21 +515,55 @@ function finish(id,uniforms,depth=false){
 }
 // Near and far blocks carry the same lettering. The plane and texture
 // are immutable. Keep separate materials for the foreground fade.
-const signArt=new Map()
-function plaque(d){
- const artKey=JSON.stringify([d.txt,d.w,d.h,!!d.vertical,d.bg,d.ink])
- const cached=signArt.get(artKey)
- if(cached){
-  const sign=new T.Mesh(cached.geometry,cached.material.clone())
-  sign.position.fromArray(d.p);sign.quaternion.fromArray(d.q);return sign
- }
- const text=d.txt,bitmap=document.createElement('canvas'),ctx=bitmap.getContext('2d');
+const signArt=new Map(),plateBitmaps=new Map()
+function plateKey(d){return JSON.stringify([d.txt,d.w,d.h,!!d.vertical,d.bg,d.ink])}
+function paintPlate(d,bitmap){
+ const text=d.txt,ctx=bitmap.getContext('2d');
  const ratio=Math.min(1550/d.w,900/d.h,458);
  bitmap.width=Math.max(52,Math.round(d.w*ratio));bitmap.height=Math.max(54,Math.round(d.h*ratio));
  const w=bitmap.width,h=bitmap.height;ctx.fillStyle=d.bg;ctx.fillRect(0,0,w,h);ctx.fillStyle=d.ink;
  ctx.textAlign='center';ctx.textBaseline='middle';const font=s=>'700 '+s+'px "PingFang SC","Microsoft YaHei",sans-serif';
  if(d.vertical){let f=Math.min(w*.79,h/(text.length+.45));ctx.font=font(f);[...text].forEach((c,i)=>ctx.fillText(c,w*.5,h*.51+(i-(text.length-1)*.5)*f*1.053))}
  else{ctx.font=font(h*.694);ctx.font=font(h*.694*Math.min(1,.875*w/ctx.measureText(text).width));ctx.fillText(text,w*.5,h*.54)}
+}
+// Rasterise lettering on the existing model worker. A street can have
+// several large plaques. Sending the finished bitmaps avoids rasterising
+// a whole facade in the middle of Dot's animation or a camera flight.
+function paintBlock(payload,buffers){
+ const signs=payload.node.extras.signs
+ if(!signs?.length||typeof OffscreenCanvas==='undefined')return
+ for(const d of signs){
+  const key=plateKey(d)
+  if(printed.has(key))continue
+  try{
+   const canvas=new OffscreenCanvas(1,1)
+   paintPlate(d,canvas)
+   const bitmap=canvas.transferToImageBitmap()
+   ;(payload.plates??=[]).push([key,bitmap])
+   buffers.push(bitmap);printed.add(key)
+  }catch{return}
+ }
+}
+function plaque(d){
+ const artKey=plateKey(d)
+ const cached=signArt.get(artKey)
+ if(cached){
+  const sign=new T.Mesh(cached.geometry,cached.material.clone())
+  sign.position.fromArray(d.p);sign.quaternion.fromArray(d.q);return sign
+ }
+ let bitmap=document.createElement('canvas')
+ const ready=plateBitmaps.get(artKey)
+ let drawn=false
+ if(ready){
+  plateBitmaps.delete(artKey)
+  try{
+   bitmap.width=ready.width;bitmap.height=ready.height
+   bitmap.getContext('bitmaprenderer').transferFromImageBitmap(ready)
+   drawn=true
+  }catch{bitmap=document.createElement('canvas')}
+  finally{ready.close()}
+ }
+ if(!drawn)paintPlate(d,bitmap)
  const texture=new T.CanvasTexture(bitmap);texture.colorSpace=T.SRGBColorSpace;texture.anisotropy=4;
  const sign=new T.Mesh(new T.PlaneGeometry(d.w,d.h),new T.MeshBasicMaterial({map:texture,polygonOffset:true,polygonOffsetFactor:-2}));
  signArt.set(artKey,{geometry:sign.geometry,material:sign.material})
