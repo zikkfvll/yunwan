@@ -27,8 +27,7 @@
 #hud #booklet{padding:0 14px 0 9px;min-width:94px;gap:7px}
 #booklet svg{width:24px;height:28px;transform:rotate(-5deg)}
 #counter{font:800 12px/1.5 var(--sans);color:#966044;letter-spacing:.01em;font-variant-numeric:tabular-nums}
-#hud .utilities [data-page="help"] svg{stroke-width:2.8}
-#hud .utilities button{flex:none}
+#hud [data-page="help"] svg{stroke-width:2.8}
 #markers .pin{pointer-events:auto;position:absolute;top:0;left:0;height:44px;width:44px;display:grid;place-items:center;will-change:transform}
 .pin-shape{background:#fffdf4;color:#534b3c;border-radius:9px 9px 9px 3px;box-shadow:0 2px 0 #b7ad94,0 4px 10px #18251747;display:grid;place-items:center;width:27px;height:26px;position:relative;transition:scale .15s}
 .pin-shape svg{width:15px;height:15px;stroke-width:2.04}
@@ -53,7 +52,8 @@
 #welcome b{display:block;color:var(--ink);font-weight:750;font-size:15px}
 #hud #welcome .dock-key svg,#hud #speech .dock-key svg{width:16px}
 #hud #routeChip{position:absolute;top:var(--pad-y);left:50%;transform:translateX(-50%);gap:5px;font-size:13px;padding:0 0 0 16px}
-#routeChip button{height:44px;width:44px}#routeChip svg{height:16px;width:16px}
+#hud #routeChip,#hud #welcome{width:max-content;max-width:calc(100% - var(--pad-x) - var(--pad-end))}
+#routeChip button{height:44px;flex:0 0 44px}#routeChip svg{height:16px;width:16px}
 #hud #speech{position:absolute;left:0;top:0;width:min(294px,calc(100vw - 22px));line-height:1.72;display:block;z-index:10;padding:8px 16px 15px;font-size:15px;font-weight:510}
 #speech>div,#speech footer{display:flex;align-items:center}
 #speech>div{justify-content:space-between;color:#617067;font-size:13px;margin:-3px -10px 0 0}
@@ -62,8 +62,7 @@
 #footmark{width:24px;height:14px;position:absolute;top:0;left:0;border:2px solid #fffbda;box-shadow:0 0 0 1px #20423b55,0 1px 0 #133d2c80;background:#fb723a75;border-radius:50%}
 #stick{position:absolute;width:90px;height:90px;border-radius:50%;transform:translate(-50%,-50%);border:2px solid #fffaf1b0;background:#2a483841;display:grid;place-items:center}
 #stick i{width:37px;height:37px;border:2px solid white;border-radius:50%;background:#fffdf5a3;box-shadow:0 3px 10px #13362c55}
-.mobile-motion,#hud .small{display:none}
-.mobile-motion button{touch-action:none;-webkit-touch-callout:none}
+#hud .small{display:none}
 body.is-reading #markers,body.is-reading #hud{visibility:hidden}
 body.less-motion *,body.less-motion *:before,body.less-motion *:after{scroll-behavior:auto!important;animation-duration:.001ms!important;transition-duration:.001ms!important}
 @media(hover:hover){
@@ -82,13 +81,10 @@ body.less-motion *,body.less-motion *:before,body.less-motion *:after{scroll-beh
  #hud .dock>i{margin-inline:1px}
  .main-entries button:not(.dock-key){padding:0 11px;font-size:13px}
  #hud .main-entries button{min-width:44px}
- #hud .tools{bottom:calc(var(--pad-foot) + 67px);gap:9px}
  #hud .centre-key{display:none}
+ .wide-bay #hud .tools .centre-key{display:inline-flex;position:absolute;right:calc(100% + 7px);bottom:0}
  #hud .dock-line{gap:7px}
  #hud #actionKey button{padding:0 14px}
- #hud .mobile-motion{display:flex;align-items:center;position:absolute;right:var(--pad-end);bottom:var(--pad-foot);gap:8px}
- #hud .mobile-motion button{flex-direction:column;gap:1px;pointer-events:auto;font-size:11px;width:54px;height:54px;background:#fffcf0ec;box-shadow:var(--board-shadow);border-radius:50%;line-height:1.25}
- #hud .mobile-motion button[aria-pressed=true]{background:var(--deep);color:var(--paper)}
  #hud #routeChip,#hud #welcome{top:calc(var(--pad-y) + 58px);bottom:auto}
  #hud #welcome{font-size:12px;min-width:239px;gap:6px}
  #hud #welcome b{font-size:14px}#welcome img{width:31px}
@@ -98,17 +94,16 @@ body.less-motion *,body.less-motion *:before,body.less-motion *:after{scroll-beh
 }
 @media(max-width:359px){
  #hud .identity .bay-mark{gap:2px;padding:0 6px 0 4px;font-size:14px}
- #hud .main-entries button:not(.dock-key){padding:0 9px}
+ #hud .main-entries button:not(.dock-key){padding-inline:7px}
  .bay-mark img{width:23px}
 }
-@media(max-height:455px){
- #hud .tools{bottom:calc(var(--pad-foot) + 64px)}
+@media(max-height:455px) and (min-width:560px){
  #hud #routeChip,#hud #welcome{top:var(--pad-y);bottom:auto}
  #welcome img{display:none}
  #hud #welcome{min-width:180px;padding:4px 2px 4px 13px}
  #hud #welcome b{font-size:13px}
 }
-@media(max-height:455px) and (max-width:585px){
+@media(max-height:455px) and (min-width:560px) and (max-width:649px){
  #hud #routeChip,#hud #welcome{top:auto;bottom:var(--pad-foot)}
  #hud #welcome{min-width:0;width:150px;font-size:11px}#hud #welcome b{font-size:11px}
  #hud #welcome .small{display:none}
@@ -137,9 +132,6 @@ body.less-motion *,body.less-motion *:before,body.less-motion *:after{scroll-beh
  .island-name{width:54px;font-size:12px}
  .island-name span{padding:7px 9px 7px 10px;border-radius:9px}
  #hud #skyPicker{top:calc(var(--pad-y) + 54px)}
- #hud .tools{bottom:calc(var(--pad-foot) + 70px)}
- .wide-bay #hud .tools .centre-key{display:inline-flex;position:absolute;top:calc(100% + 12px)}
- .wide-bay #hud .mobile-motion{display:none}
 }
 /* Keep the same fit-button target while freeing the southeast coast. */
 @media(max-width:480px) and (max-height:770px){
@@ -150,20 +142,14 @@ body.less-motion *,body.less-motion *:before,body.less-motion *:after{scroll-beh
 @media(max-width:356px){
  #hud #booklet{padding-inline:6px;gap:3px}
  #hud #booklet svg{width:20px}
- #hud .utilities>i{margin:0}
  #hud .bottom-start{gap:5px}
- #hud .mobile-motion{gap:6px}
- #hud .mobile-motion button{width:50px;height:50px}
 }
 @media(max-width:309px){
+ #hud .main-entries button:not(.dock-key){padding-inline:4px}
  #hud #booklet svg{display:none}
  #hud #booklet{min-width:44px}
  .bay-mark>span{line-height:1.13;text-align:center}
  .bay-mark small{display:block}
-}
-@media(max-width:359px){
- #hud #skyKey{min-width:44px;width:44px}
- #hud .main-entries button:not(.dock-key){padding-inline:7px}
 }
 @media(max-height:385px){
  #hud .tools .zoom-box{display:flex}
@@ -188,6 +174,6 @@ body.less-motion *,body.less-motion *:before,body.less-motion *:after{scroll-beh
 #hud #outing button{font-size:14px;display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:0 13px;background:#eeece1}
 #hud #outing button:first-of-type{color:#fffdf5;background:var(--deep)}
 #outing kbd{border:1px solid currentColor;opacity:.76;border-radius:5px;padding:0 4px;font:600 11px/17px ui-monospace,monospace}
-.on-outing #hud .mobile-motion,.on-outing #hud #welcome,.on-outing #hud #actionKey{display:none}
+.on-outing #hud #welcome,.on-outing #hud #actionKey{display:none}
 @media(max-width:850px),(max-height:505px){.on-outing #hud .bottom-start{display:none}#hud #outing{left:var(--pad-x,12px);right:auto;transform:none}#outing kbd{display:none}}
 @media(max-width:475px){#hud #outing>span{display:none}#hud #outing button{min-width:83px;padding-inline:12px}}

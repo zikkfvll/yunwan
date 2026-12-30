@@ -18,8 +18,6 @@ const iconPaths={
  work:'M4 7h16q2 0 2 2v9q0 2-2 2H4q-2 0-2-2V9q0-2 2-2m4 0V5q0-2 2-2h4q2 0 2 2v2M2 11q9 6 20 0m-10 1v4',
  star:'m12 2 2.6 6.9L22 12l-7.4 2.7L12 22l-2.8-7.3L2 12l7.2-3.1Z',
  audio:'M3 9h4l5-5v16l-5-5H3Zm13-1q4 4 0 8m3-11q6 7 0 14',mute:'M3 9h4l5-5v16l-5-5H3Zm13 1 5 5m-5 0 5-5',
- board:'M2 11q2 3 6 3h8q4 0 6-3m-14 7a1 1 0 1 0 .1 0m8 0a1 1 0 1 0 .1 0M8 9l5-6 3 4',
- jump:'m5 11 7-8 7 8M12 3v14m-8 4h16',
  pin:'M12 22Q4 14 4 10a8 8 0 1 1 16 0q0 4-8 12ZM9 10a3 3 0 1 0 6 0 3 3 0 1 0-6 0',
  book:'M5 3h13q2 0 2 2v14q0 2-2 2H5q-2 0-2-2V5q0-2 2-2Zm2 0v18m4-5h5m-5-5h5m-5-4h5',
  bridge:'M2 19v-4h20v4M6 19V5m12 14V5M2 11q3-2 4-6 6 11 12 0 0 3 4 6m-12-1v5m4-5v5',
@@ -42,7 +40,7 @@ const symbols=`<svg aria-hidden="true" style="position:absolute;width:0;height:0
 const marks=[],ports=P.ports.flatMap(b=>[b.a,b.b].map(([x,z],i)=>({id:'bridge-'+b.id+i,x,z,b,to:i?b.fromCity:b.toCity,city:i?b.toCity:b.fromCity,act:'过'+b.name+'去'+city(i?b.fromCity:b.toCity)})))
 const liveProps=new Set(['A03','A05','A06','A07','H01','H02','H12','H13','H14','H15','B02','B07','X04','X06','X07'])
 const more={H03:'control',B04:'robot',B05:'model',B06:'control',H06:'cube',H07:'flip',H09:'tree',X03:'case'}
-let shown=false,built=false,current=null,verb='',note=null,until=0,arriving=null,proximity=null,pause=null,aim=null,pinTag='',lastMode='',helloUntil=0,lastTown=-1
+let shown=false,built=false,current=null,verb='',note=null,until=0,arriving=null,proximity=null,pause=null,aim=null,pinTag='',helloUntil=0,lastTown=-1
 function key(name,title,icon,cls=''){return `<button class="dock-key ${cls}" data-do="${name}" title="${title}" aria-label="${title}">${svg(icon)}</button>`}
 const skies=[['local','本地时间','clock'],['dawn','日出','dawn'],['day','正午','sun'],['dusk','日落','dusk'],['night','夜晚','moon']]
 const weathers=[['clear','晴','sun'],['rain','雨','rain']]
@@ -86,20 +84,16 @@ function init(){
   <div class="sky-weather" role="group" aria-label="天气">${choices(weathers,'weather')}</div>
  </section>
  <nav class="dock top-end main-entries" aria-label="作品集">
-  <button data-page="works">作品</button><button data-page="about">关于我</button>
+  <button data-page="works">作品</button><button data-page="about">关于我</button><i></i>${key('sound','打开声音','mute','sound-key')}
  </nav>
  <div class="bottom-start dock-line">
-  <div class="dock utilities"><button data-page="help" class="dock-key" aria-label="怎么玩与声音设置" title="怎么玩与声音设置">${svg('help')}</button><i></i>${key('sound','打开声音','mute','sound-key')}</div>
+  <button data-page="help" class="dock dock-key" aria-label="怎么玩与声音设置" title="怎么玩与声音设置">${svg('help')}</button>
   <button data-page="passport" id="booklet" class="dock" title="打开护照">${svg('pass')}<span class="wide">护照</span><span id="counter">0 / 11</span></button>
  </div>
  <div class="bottom-end tools dock-line">
   <div class="dock zoom-box">${key('in','放大','plus')}<i></i>${key('out','缩小','minus')}<i class="fit-sep"></i>${key('fit','看四城全景','full','fit-key')}</div>
   <button class="dock dock-key" data-page="map" title="四城地图 · M" aria-label="四城地图">${svg('map')}</button>
   ${key('centre','回到人物','centre','dock centre-key')}
- </div>
- <div class="mobile-motion">
-  <button id="rideKey" data-do="skate" aria-pressed="false">${svg('board')}<span>滑板</span></button>
-  <button id="jumpKey" data-do="jump">${svg('jump')}<span>跳跃</span></button>
  </div>
  <div id="stick" hidden><i></i></div>
  <div id="actionKey" class="dock" hidden></div>
@@ -138,25 +132,9 @@ function init(){
   marks.push({st,marker,kind,rank:{work:0,mail:1,paw:2,bridge:2,food:3,star:4}[kind]})
  }
  marks.sort((a,b)=>a.rank-b.rank)
- // While a thumb steers, multi-touch does not reliably produce a click.
- // Act once on the other thumb, keeping native clicks and keyboard focus.
- const secondary=new Map()
- const motionKeys=B.q('.mobile-motion')
- motionKeys.addEventListener('pointerdown',e=>{
-   if(e.pointerType!=='touch'||e.isPrimary||S.paused||S.opening)return
-   const btn=e.target.closest('button')
-   if(!btn||btn.disabled)return
-   e.preventDefault()
-   secondary.set(btn,{id:e.pointerId,when:e.timeStamp})
-   if(btn.id==='jumpKey')M.requestJump()
-   if(btn.id==='rideKey')M.boardToggle()
- })
  document.addEventListener('click',e=>{
   const button=e.target.closest('button')
   if(!button||button.closest('#reader')||button.disabled||!S.started)return
-  const prior=secondary.get(button)
-  secondary.delete(button)
-  if(prior&&e.detail>0&&e.pointerType==='touch'&&(e.pointerId===prior.id||e.timeStamp-prior.when<110))return
   const d=button.dataset
   if(d.page){B.Reader.open(d.page);return}
   if(d.hour||d.weather){setSky(d.hour,d.weather);return}
@@ -177,8 +155,6 @@ function init(){
    case 'sky':foldSky($('skyPicker').hidden,e.detail===0);return
    case 'foldSky':foldSky(false,true);return
    case 'sound':sound();break
-   case 'skate':M.boardToggle();break
-   case 'jump':M.requestJump();break
    case 'stop':M.cancel();break
    case 'hush':hush();break
    case 'quiet':dismiss();break
@@ -278,8 +254,7 @@ function cameraGestures(){
   if(B.App?.wheelTail(e))return
   resizeBy(Math.exp(-clamp(e.deltaY*(e.deltaMode?16:1),-245,245)*(e.ctrlKey?.014:.0026)))
  },{passive:false})
- // Only fingers on the street join the pinch. The right-hand action
- // buttons remain independent while the other thumb steers.
+ // Only fingers on the street join the pinch.
  surface.addEventListener('pointerdown',e=>{
   if(e.pointerType!=='touch'||S.paused||S.opening)return
   tips.set(e.pointerId,{x:e.clientX,y:e.clientY})
@@ -322,7 +297,10 @@ async function sound(){
  if(toggling)return
  toggling=true
  try{const ok=await B.Audio.toggle();if(!ok)toast('声音还没打开，再点一次试试。')
- else if(!S.paused&&!S.silent)toast('声音已打开 · 可在「？」里分别调节音量。',2250)}finally{toggling=false;refresh()}
+ else if(!S.paused&&!S.silent){
+  const compact=V.width<450
+  toast(compact?'声音已打开':'声音已打开 · 可在「？」里分别调节音量。',compact?1400:2250)
+ }}finally{toggling=false;refresh()}
 }
 function showStick(entry){
  const el=$('stick');el.hidden=false
@@ -585,11 +563,11 @@ function relocate(){
  if(best){
   if(best.id==='X02')traceKey()
   // Leave signs, faces and shop counters clear. Point to the feet, keeping
-  // the full hit area outside the side tools and the two thumb controls.
+  // the full hit area clear of the map and zoom controls.
   const w=action.offsetWidth,h=action.offsetHeight
   const below=foot.y+18+h<=V.height-(mob?76:26)
   const top=below?foot.y+18:max(64,head.y-h-18)
-  const edge=top+h>V.height-(mob?332:274)?69:10
+  const edge=top+h>V.height-(mob?247:274)?69:10
   const x=clamp(foot.x-w*.5,10,max(10,V.width-w-edge))
   const tip=round(clamp(foot.x-x,15,w-15))+'px'
   if(action.classList.contains('below')!==below)action.classList.toggle('below',below)
@@ -637,13 +615,6 @@ function update(){
   const a=proximity
   if(M.target||N.dist(p,P.stops[a.id])>.3)proximity=null
   else if(S.seconds>a.until){proximity=null;B.Reader.open(a.page);return}
- }
- const type=(p.cycle>.01?'bike':M.manual||p.ride>.01?'board':'walk')+(O.walkOnly?'stop':'')
- if(type!==lastMode){
-  lastMode=type
-  $('rideKey').setAttribute('aria-pressed',String(type==='board'))
-  $('rideKey').querySelector('span').textContent=type==='board'?'下板':type==='bike'?'骑行':'滑板'
-  $('rideKey').disabled=!!(p.cycle>.01||O.walkOnly);$('jumpKey').disabled=p.cycle>.01
  }
  relocate()
 }

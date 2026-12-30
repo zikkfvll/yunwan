@@ -260,7 +260,7 @@ function climateRow(title,setting,choices){
  return `<label>${title}<select data-setting="${setting}">${choices.map(([key,n])=>`<option value="${key}" ${val===key?'selected':''}>${n}</option>`).join('')}</select></label>`
 }
 function help(){
- const hints=V.mobile?[['轻点','点路面走过去，点图钉读作品，点信封读手记。'],['拖动','按住街面拖动，松开就停。'],['滑板','点一下上板，再点一下下板。'],['跳跃','轻点小跳，带板时也能跳。'],['双指','双指合拢看四城，张开回到街道。点地名可以出发。']]:
+ const hints=V.mobile?[['轻点','点路面走过去，点图钉读作品，点信封读手记。'],['拖动','按住街面拖动，松开就停。'],['双指','双指合拢看四城，张开回到街道。点地名可以出发。']]:
  [['方向键','也可以用 W、A、S、D 走动，或点路面自动走过去。'],['E / F','点图钉或信封读正文，走近也可按 E。长椅旁按 F 坐下。'],['Shift','在开阔处按住滑行，松开会刹停收板。'],['空格','原地小跳，或滑着板轻跳。'],['滚轮','缩小到四城全景。点右下角准星回到人物。'],['M / P','M 打开地图，P 打开护照。Esc 返回上一层或停下。']]
  return shell('怎么玩',`<div class="guide"><div class="guide-keys">${hints.map(([k,v])=>`<p><b><kbd>${k}</kbd></b><span>${v}</span></p>`).join('')}</div>
  <p class="guide-note">点一次路面，一路用同一种方式。近处走，稍远滑板，长途骑车。窄路不方便上车时就步行。点人物可以跟我打个招呼。</p>
