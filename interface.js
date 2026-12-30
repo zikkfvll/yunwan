@@ -183,14 +183,18 @@ function townChanged(i){
  lastTown=i
  B.q('.tools [data-page="map"]').setAttribute('aria-description','当前位置为'+city(i))
 }
-let flight=null,fitted=false
+let flight=null,fitted=false,toolFrame
 const atFit=()=>V.zoom<=V.minZoom+.0001
+function measureTools(){
+ // Read the dock once per layout change. The projected pins move every frame.
+ toolFrame=B.q('#hud .tools').getBoundingClientRect()
+}
 function resize(){
  if(!built)return
  document.body.classList.toggle('compact',V.mobile);document.body.classList.toggle('less-motion',!!O.reduced)
  if(S.paused)B.Reader?.position()
  else if(!flight&&fitted&&!atFit()){V.zoom=V.minZoom;V.lens()}
- buttons()
+ buttons();measureTools()
 }
 function homeView(){
  flight=null
@@ -517,7 +521,7 @@ function showAtlas(p,foot){
  // A camera move during a quick ride must never open the interactive atlas.
  const world=V.baseW/V.zoom>=79&&(!flight||V.zoom<=V.minZoom*1.014)
  if(world!==overview){
-  overview=world;document.body.classList.toggle('wide-bay',world)
+  overview=world;document.body.classList.toggle('wide-bay',world);measureTools()
   if(!flight)buttons()
   if(!world){for(const el of labels)el.hidden=true;$('locate').hidden=true}
  }
@@ -565,9 +569,9 @@ function relocate(){
   // Leave signs, faces and shop counters clear. Point to the feet, keeping
   // the full hit area clear of the map and zoom controls.
   const w=action.offsetWidth,h=action.offsetHeight
-  const below=foot.y+18+h<=V.height-(mob?76:26)
+  const below=foot.y+18+h<=(mob?min(V.height-76,toolFrame.bottom-55):V.height-26)
   const top=below?foot.y+18:max(64,head.y-h-18)
-  const edge=top+h>V.height-(mob?247:274)?69:10
+  const edge=top+h>toolFrame.top-10?V.width-toolFrame.left+10:10
   const x=clamp(foot.x-w*.5,10,max(10,V.width-w-edge))
   const tip=round(clamp(foot.x-x,15,w-15))+'px'
   if(action.classList.contains('below')!==below)action.classList.toggle('below',below)
@@ -589,7 +593,7 @@ function relocate(){
     const a=kind==='paw'?B.Life.anchor(st.id):st
     const h=kind==='work'?5.4:kind==='mail'?3.38:kind==='food'?3.95:side?2.86:kind==='paw'?a.y+.69:1.87
     const q=V.project(a.x,h,a.z),x=q.x,y=q.y-12
-    hide=!q.visible||y<91||x<25||x>mainWidth-25||y>mainHeight-38||x>mainWidth-(mob?83:87)&&y>mainHeight-(mob?246:257)||x<(mob?202:246)&&y>mainHeight-90||visible.some(([u,v,w,h])=>Math.abs(x-u)<w+20&&Math.abs(y-v)<h+21)
+    hide=!q.visible||y<91||x<25||x>mainWidth-25||y>mainHeight-38||x>toolFrame.left-26&&y>toolFrame.top-26||x<(mob?202:246)&&y>mainHeight-90||visible.some(([u,v,w,h])=>Math.abs(x-u)<w+20&&Math.abs(y-v)<h+21)
     if(!hide){
       visible.push([x,y,21,22]);move(marker,x-22,y-22)
       const tip=x<97?'l':x>mainWidth-97?'r':'m';if(marker.dataset.tip!==tip)marker.dataset.tip=tip
