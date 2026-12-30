@@ -28,7 +28,7 @@ const stone=1,wood=2,tile=3,leaf=4,lamp=5,silk=6,metal=7
 const jade=0x497972,patina=0x326359,gilt=0xd8a35e,oxide=0xa4422b,teak=0x844428,soot=0x472b23
 let view,root,paint,far,near,water,boat,distantBoat,clock=0,chop=0,lastDetail=false
 const sun={value:new T.Vector4()},air={value:new T.Vector3()},visitor={value:new T.Vector4(0,-100,0,.895)}
-const windSample={},lantern={value:V()},cabinBasis={value:new T.Matrix3()}
+const windSample={},lantern={value:V()},cabinBasis={value:null}
 const willowWind=`
    if(craft.x==4.&&craft.y>0.&&wlWind.z>.0){
      float q=wlSky.x*1.64-position.x*.57-position.z*.32;
@@ -1292,6 +1292,9 @@ function prepare(detail,early){
 function init(v){
  if(root||!v?.town)return
  view=v;root=new T.Group();root.name='杭州 · 西湖春水';root.visible=false
+ // Only the renderer needs the boat light transform. Geometry workers
+ // use the smaller geometry library and never run this initializer.
+ cabinBasis.value=new T.Matrix3()
  paint=enamel()
  v.town.add(root)
 }

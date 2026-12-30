@@ -820,8 +820,7 @@ const shared=`
    vec3 ray=normalize(toward);
    float lit=1.;
    float alongXZ=1./max(.004,dot(ray.xz,ray.xz));
-   for(int i=0;i<12;i++){
-    if(i>=ycWalkerCount)break;
+   for(int i=0;i<ycWalkerCount;i++){
     vec4 w=ycWalkers[i];
     if(p.y>=w.w)continue;
     vec2 off=w.xy-p.xz;
@@ -835,8 +834,7 @@ const shared=`
     float hit=(1.-smoothstep(width-pen,width+pen,edge))*(1.-smoothstep(w.w-.16,w.w+.13,h));
     lit=min(lit,1.-hit*.86*min(1.,width/pen));
    }
-   for(int i=0;i<7;i++){
-    if(i>=ycVehicleCount)break;
+   for(int i=0;i<ycVehicleCount;i++){
     vec4 car=ycBodyPose[i],box=ycBodySize[i];
     vec2 delta=p.xz-car.xy;
     if(dot(delta,delta)>115.||p.y>box.z+.12)continue;
