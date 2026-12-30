@@ -97,9 +97,13 @@ function pigment(){
    float grain=grHash(floor(vec2(19.*uv.x+.72*uv.y,2.46*uv.y)));
    outgoingLight*=1.+detail*(1.-needles)*.291*(grain-.538);
    outgoingLight*=1.+needles*flecks;
-   outgoingLight+=vec3(.057,.063,.025)*detail*needles*(1.-grSky.x)*tips.y*smoothstep(.598,.997,tips.x);
+   float glancing=1.-grSky.x;
+   #ifdef BAY_LOCAL_SKY
+    glancing=ycIncident;
+   #endif
+   outgoingLight+=vec3(.057,.063,.025)*detail*needles*glancing*tips.y*smoothstep(.598,.997,tips.x);
    outgoingLight*=mix(vec3(1.),vec3(.773,.862,.886),wd);
-   outgoingLight+=diffuseColor.rgb*needles*fringe*(.097+.087*grSky.z)*(1.-grSky.x);
+   outgoingLight+=diffuseColor.rgb*needles*fringe*(.097+.087*grSky.z)*glancing;
    vec3 mist=mix(vec3(.482,.617,.638),vec3(.029,.043,.072),grSky.x);
    outgoingLight=mix(outgoingLight,mist,haze);
    #include <opaque_fragment>`)
@@ -315,7 +319,7 @@ class Wood{
 // upper envelope is one continuous, wind-deformed triangulation.
 // The tall pines emerge through this closed understory.
 const village=[[13.55,-13.95,5.2,2.6],[-16.51,-18.11,1.97,1.84]]
-function bank(rich){
+function* bank(rich){
  const grove=new Wood(rich),d=rich?.37:.587,dz=d*.861
  const lane=B.Longjing.loop,roof=B.Longjing.height
  const {sqrt,exp}=Math,clip=u=>max(0,min(1,u)),ease=u=>clip(u)**2*(3-2*clip(u))
@@ -323,6 +327,7 @@ function bank(rich){
  const grid=new Map(),seed=jitter(229013),pal=[0x285340,0x2e5b40,0x3f7144,0x527e46,0x769749,0x96ac54,0xabc068].map(pick)
  const cell=(x,z)=>floor((z+47)*.5)*38+floor((x+31)*.5)
  for(let n=0;n<1710;n++){
+  if(n%512===0)yield
   const x=-29+seed()*49,z=-43+seed()*30
   const h=roof(x,z);if(h<5)continue
   const radius=.57+1.06*seed()**1.36,drop=1.21+seed()*.97
@@ -339,6 +344,7 @@ function bank(rich){
  const lim=new Float32Array(lane.length*3)
  for(let j=0;j<lane.length;j++){lim[3*j]=lane[j][0];lim[3*j+1]=lane[j][1];lim[3*j+2]=lane[j][2]}
  for(let j=0;j<rows;j++)for(let i=0;i<width;i++){
+  if(!i&&j%5===0)yield
   const x=-29+d*(i+(j%2)*.5+.312*(germ()-.5)),z=-44+dz*(j+.32*(germ()-.5))
   const y=roof(x,z)
   if(y<4.44||z>-10)continue
@@ -384,6 +390,7 @@ function bank(rich){
  function roundByte(x){return min(255,max(0,Math.round(x)))}
  function atColor(f){const i=floor(f);return pal[i].map((v,k)=>lerp(v,pal[i+1][k],f-i))}
  function face(a,b,c){if(a>=0&&b>=0&&c>=0&&(grove.flex[a]||grove.flex[b]||grove.flex[c]))grove.ix.push(a,b,c)}
+ yield
  for(let j=1;j<rows;j++)for(let i=1;i<width;i++){
   const m=j*width+i,a=at[m-width-1],b=at[m-width],c=at[m-1],e=at[m]
   if(j%2){face(a,c,b);face(b,c,e)}else{face(a,c,e);face(a,e,b)}
@@ -392,6 +399,7 @@ function bank(rich){
  const sprouts=jitter(168544),tint=[0x4b7c52,0x577f43,0x426e3a,0x537742,0x70933d,0x97a944].map(pick)
  const stems=[]
  for(let m=0;m<at.length;m++){
+  if((m&2047)===0)yield
   const t=at[m]
   if(t<0||grove.flex[t]<86)continue
   const x=grove.xyz[3*t],z=grove.xyz[3*t+2],y=grove.xyz[3*t+1],floor0=roof(x,z)
@@ -440,31 +448,52 @@ function bank(rich){
    grove.ix.push(b,b+1,c+1,b,c+1,c,b+1,b+2,c+2,b+1,c+2,c+1,start,c+2,b+2)
   }
  }
+ yield
  const mesh=grove.finish('龙井 · 常绿阔叶林冠')
  mesh.userData.canopy=true
  return mesh
 }
 
-function build(rich){
+function prepare(){
+ if(!root||near||B.Scenery?.stats?.status!=='ready')return null
+ const stock=B.Scenery.take('foresttrue',paint,depth)
+ if(!stock)return null
+ near=new T.Group();near.visible=false;near.add(...stock);root.add(near)
+ return near
+}
+// One generator supplies the worker, a synchronous first view and the
+// time-sliced fallback. Do not add a half-finished canopy to the scene.
+function* grow(rich){
  const g=new T.Group(),bins=new Map()
  const stock=B.Scenery?.take('forest'+rich,paint,depth)
  if(stock){g.add(...stock);root.add(g);return g}
+ let count=0
  for(const plot of sites){
   const [x,z]=plot,key=rich?Number(x>=-4)+2*Number(z>=-28):0
   let bin=bins.get(key)
   if(!bin){bin=new Wood(rich);bins.set(key,bin)}
   bin.put(plot)
+  if(++count%5===0)yield
  }
- for(const [k,bin] of bins)g.add(bin.finish(rich?'龙井 · 松风与香枫 '+(k+1):'龙井 · 远岫'))
- g.add(bank(rich))
+ for(const [k,bin] of bins){
+  g.add(bin.finish(rich?'龙井 · 松风与香枫 '+(k+1):'龙井 · 远岫'))
+  yield
+ }
+ const canopy=yield* bank(rich)
+ g.add(canopy)
  root.add(g);return g
+}
+function build(rich){
+ const job=grow(rich)
+ let step
+ do{step=job.next()}while(!step.done)
+ return step.value
 }
 // Fixed layout is measured offline against this pass's road and terrain.
 const planting=[[-14.49,-30.25,5.83,"pine",-352949851],[-10.35,-30.94,5.07,"pine",-622243079],[2.07,-30.94,6.29,"pine",-423604490],[-2.07,-30.25,5.04,"pine",-1287048778],[-18.63,-20.59,6.42,"pine",-262210218],[-19.32,-16.45,4.65,"pine",-1454770442],[-2.677,-26.051,5.09,"fir",589538481],[-7.64,-26.656,6.06,"fir",597655266],[1.217,-24.874,5.66,"fir",311508366],[-0.865,-35.96,4.78,"gum",342777776],[-7.059,-29.53,6.27,"fir",209879677],[3.622,-23.162,5.34,"fir",475489736],[-5.532,-23.287,5.35,"fir",300865227],[-17.281,-24.6,4.98,"pine",-289343605],[-15.295,-19.859,4.89,"fir",204441700],[-11.547,-27.976,5.54,"fir",725330967],[-21.479,-12.436,6.27,"fir",255016471],[-12.206,-22.71,3.79,"gum",259820234],[-8.919,-21.098,4.36,"gum",264868508],[-13.833,-26.924,4.53,"fir",723173272],[-1.296,-23.241,4.25,"pine",632539012],[-14.383,-24.224,4.51,"fir",568070174],[-22.286,-5.531,5.17,"fir",39005616],[-0.155,-6.936,3.85,"fir",57751848],[6.235,-20.802,5.01,"fir",625706785],[2.144,-37.646,4.86,"fir",532777292],[-20.06,-6.838,3.75,"pine",261256209],[4.086,-39.148,4.67,"fir",809409478],[3.489,-20.104,4.84,"fir",781648062],[6.286,-23.441,4.25,"fir",730111294],[11.74,-18.479,4.18,"pine",47372306],[-22.097,-1.769,4.63,"pine",393983151],[8.915,-18.343,3.98,"fir",202449362],[9.889,-20.718,2.83,"gum",227921301],[13.821,-20.547,4.84,"fir",105319219],[-5.382,-31.835,4.4,"fir",460020750],[-4.074,-28.217,3.79,"fir",255085967],[-20.061,-4.227,3.82,"fir",572021368],[-5.063,-26.248,4.72,"fir",317724039],[-2.812,-20.538,4,"fir",183809008],[-13.228,-18.699,3.95,"fir",436935235],[-9.15,-24.067,5.24,"fir",38139101],[-22.161,-8.722,4.79,"fir",321181741],[-15.993,-27.536,4.43,"fir",577838966],[-2.77,-8.339,3.89,"fir",736922055],[3.519,-26.589,4.89,"fir",385015916],[-0.526,-20.378,5.16,"fir",632648111],[-19.805,-10.088,3.87,"fir",289907774],[-11.512,-25.46,3.66,"fir",38691028],[0.638,-27.669,3.58,"gum",221082667],[-4.923,-20.52,4.53,"fir",281326457],[-1.857,-6.694,2.59,"fir",798802688],[-10.14,-12.116,2.47,"gum",73309961],[-17.034,-32.233,2.85,"fir",135296448],[8.195,-22,3.03,"fir",130205536],[-0.825,-8.95,2.39,"pine",148109354],[-17.457,-14.361,3.47,"fir",818053297],[-12.399,-37.331,3.02,"fir",233230555],[-15.188,-22.535,2.43,"fir",575071828],[6.44,-35.117,3.32,"fir",320295462],[-18.642,-11.656,3.59,"fir",367508506],[11.876,-21.337,1.91,"gum",409708796],[5.337,-32.221,2.98,"fir",162876487],[-11.224,-19.078,2.56,"fir",774024469],[-11.699,-35.62,2.36,"fir",519316847],[-3.207,-22.485,1.9,"fir",331712384],[-13.342,-5.972,1.84,"fir",266198874],[-3.651,-34.147,2.08,"gum",299991312],[-2.311,-9.88,1.89,"fir",502569520],[1.723,-21.662,2.5,"fir",679915670],[-12.647,-8.295,2.05,"fir",333223882],[-20.705,-14.686,2.11,"fir",481819296],[-2.566,-27.966,1.75,"fir",489978469],[0.253,-38.099,1.99,"fir",508051115],[-11.673,-11.215,2.23,"fir",142304853],[-13.495,-20.899,1.99,"fir",60255949],[7.618,-32.244,2.29,"fir",174301713],[-9.765,-26.223,2.55,"fir",232212032],[-9.21,-28.248,2.9,"fir",610417721],[15.18,-36.46,3.16,"gum",348023539],[15.18,-33.7,3.67,"pine",473226212],[14.49,-24.73,3.38,"gum",719693364],[11.73,-26.11,2.99,"cherry",764809915],[12.42,-37.84,4.06,"gum",696041035],[17.25,-35.08,2.97,"gum",383880671],[17.94,-24.73,3.28,"pine",370120012],[8.28,-40.6,4.08,"fir",716252904],[11.04,-40.6,3.97,"pine",167235348],[-30.17,-31.37,3.49,"fir",406440148],[23,-33.7,2.5,"gum",479846114],[21.75,-20.43,3.75,"fir",48228196],[23.44,-37,3.9,"gum",143664776],[-31.74,-6.03,3.81,"pine",532939580],[-30.77,-24.92,3.41,"fir",334402044],[22.91,-27.87,3.2,"fir",323429076],[-31.43,12.26,2.78,"fir",192506263],[-32.02,-9.57,4.02,"fir",22817355]]
 B.HillTrees=planting
-function init(v){
+function mount(v){
  const locations=planting
- if(root)return root
  if(!B.Longjing?.root||!v||!locations.length)return
  view=v;sites=locations.filter(([x,z,h,k])=>Number.isFinite(x+z+h)&&h>0&&species[k])
  root=new T.Group();root.name='杭州 · 龙井混交林'
@@ -472,7 +501,20 @@ function init(v){
  depth=new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking,side:T.DoubleSide})
  depth.customProgramCacheKey=()=>'longjing-grove-depth-1';depth.onBeforeCompile=bend
  B.Longjing.root.add(root)
- update(0,B.player)
+ return root
+}
+function init(v){
+ if(!root&&mount(v))update(0,B.player)
+ return root
+}
+function* arrive(v){
+ if(root||!mount(v))return root
+ const wanted=update(0,B.player,true)
+ if(wanted){
+  if(wanted>0)near=yield* grow(true)
+  else far=yield* grow(false)
+  update(0,B.player)
+ }
  return root
 }
 // The ridge is up to 30 m above the lake. Keep its off-camera crowns
@@ -485,7 +527,14 @@ function reachesView(){
  const x=c.x+4,z=c.z+12,u=.809*x-.588*z,v=-.5592*(.588*x+.809*z)
  return abs(u+du*.5)<view.w*.5+44+abs(du)*.5&&abs(v-16+dv*.5)<view.h*.84+56+abs(dv)*.5
 }
-function update(dt=0,p=B.player){
+// Measured support of each seeded grove, in the order used by build().
+// Keep the group order and geometry intact for the rain grid and worker.
+const wood=[-36,42,1,42,1,28,-15],cover=[-36,41,1,40,1,26,-15]
+const crowns=[
+ [-7,16,23,42,13,28,20],[14,42,7,36,7,26,21],
+ [-34,13,4,40,4,27,-12],[1,36,1,30,1,21,4],cover
+],horizon=[[-34,42,1,42,1,28,-12],cover]
+function update(dt=0,p=B.player,defer=false){
  if(!root)return
  const s=B.state||{},settings=B.settings||{},c=view.mid||p,w=view.w||45
  const range=settings.quality==='low'||settings.quality==='auto'&&view.quality===0?43:view.mobile?61:93
@@ -494,13 +543,26 @@ function update(dt=0,p=B.player){
   const x=c.x+4,z=c.z+12,u=.809*x-.588*z,v=-.5592*(.588*x+.809*z)
   if((abs(u)>w*.5+44||abs(v-16)>(view.h||28)*.84+56)&&!reachesView()){root.visible=false;return}
  }
+ const J=B.Longjing
  if(s.opening){root.visible=false;return}
- if(!root.visible||rich!==showClose){
+ if(!J.root.visible){showClose=rich;root.visible=false;return}
+ const group=rich?near:far
+ if(!J.reaches(wood,true,group?.visible)){
+  // The terrain still uses the full mountain shadow-camera depth.
+  root.visible=true;showClose=rich
+  if(near)near.visible=false
+  if(far)far.visible=false
+  return
+ }
+ if(!root.visible||rich!==showClose||!group?.visible){
+  if(defer){root.visible=false;return rich?1:-1}
   if(rich){if(!near)near=build(true)}else if(!far)far=build(false)
   if(near)near.visible=rich
   if(far)far.visible=!rich
   showClose=rich;root.visible=true;view.relight?.()
  }
+ const beds=(rich?near:far).children,bounds=rich?crowns:horizon
+ for(let i=0;i<beds.length;i++)J.fit(beds[i],bounds[i])
  if(settings.reduced||s.paused)return
  clock+=min(.16,max(0,dt))
  const a=B.Currents?.wind?.(-9,-28,5,breeze)
@@ -514,5 +576,5 @@ if(B.jobs){
  return
 }
 B.Scenery?.add(forestScene)
-B.Grove={init,update,reachesView,envelope,planting,get root(){return root}}
+B.Grove={init,arrive,prepare,update,reachesView,envelope,planting,get root(){return root}}
 })()

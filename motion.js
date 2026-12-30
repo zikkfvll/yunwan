@@ -145,6 +145,9 @@ function readControl(){
 // A kerb offset is limited to one step and is part of getting on or off.
 let trip=null,queuedJump=0
 p.push=0;p.phase=0;p.kickWait=0
+function pace(mode,L){
+ return mode==='walk'?5.24:mode==='board'?(O.reduced?8.8:10.2):min(37,13.2+32*L/(L+136))*(O.reduced?.85:1)
+}
 function book(destination,exact=false){
  const span=N.dist(p,destination),cross=N.city(p)!==N.city(destination)
  const walking=O.walkOnly||span<=7.35
@@ -192,7 +195,7 @@ function book(destination,exact=false){
  }
  // On long rides use the wider view and a bounded cruising speed. The
  // same gear schedule is used in both directions and at every frame rate.
- const cruise=walk?5.24:board?(O.reduced?8.8:10.2):min(37,13.2+32*L/(L+136))*(O.reduced?.85:1)
+ const cruise=pace(mode,L)
  const moving=walk?max(.16,cost/cruise+.18):bike?max(1.05,cost/cruise+.59):max(1.04,cost/cruise+.535)
  const brake=begin+moving,duration=brake+alight
  const stroke=board&&!O.reduced&&L>=4.12
@@ -217,11 +220,97 @@ function book(destination,exact=false){
  }
  return tr
 }
+// Carry speed through a changed destination. Corner limits and braking
+// propagate back along the new wheel track, so a very short correction
+// can slow down without replaying the initial push or pedal stroke.
+function rollingTrip(dest,mode){
+ const tr=Bay.Trips.rejoin(p,dest,mode)
+ if(!tr)return null
+ const {track,j,length,outset}=tr,L=track[j].d
+ const bike=mode==='bike',board=!bike,cruise=pace(mode,L)
+ if(!(L>.018))return null
+ // Keep the rider's entry speed even if a nearer target lowers the
+ // cruising speed. A short correction may need stronger final braking.
+ const entry=p.speed*p.speed,accel=bike?30:16
+ const decel=max(bike?max(32,p.speed*1.86,cruise*1.82):22,entry/(2*L))
+ const initialBrake=tr.runIn?max(decel,entry/(2*tr.runIn)):decel
+ for(let i=0;i<=j;i++){
+  const q=track[i]
+  q.pace=i===j?0:sqrt(max(cruise*cruise,entry-2*decel*q.d))
+  if(i){
+   const prev=track[i-1],turn=abs(wrap(q.a-prev.a)),d=q.d-prev.d
+   if(turn>.0001){
+    const limit=max(1.45,(bike?3.65:4.33)*d/turn)
+    q.pace=min(q.pace,limit);prev.pace=min(prev.pace,limit)
+   }
+  }
+ }
+ for(let k=j-1;k>=0;k--){
+  const a=track[k],b=track[k+1]
+  const brake=a.d<tr.runIn?initialBrake:decel
+  a.pace=min(a.pace,sqrt(b.pace*b.pace+2*brake*(b.d-a.d)))
+ }
+ track[0].pace=min(max(.46,p.speed),track[0].pace)
+ track[0].at=0
+ for(let k=1;k<=j;k++){
+  const a=track[k-1],b=track[k],d=b.d-a.d
+  b.pace=min(b.pace,sqrt(a.pace*a.pace+2*accel*d))
+  b.at=a.at+2*d/(a.pace+b.pace)
+ }
+ const moving=track[j].at,alight=(O.reduced?.2:bike?.554:.472)+outset*(O.reduced?.054:.14)
+ // On a short correction there may be no time for a full revolution.
+ // Leave the pedals where the rider coasts instead of snapping the crank
+ // to an upright position in the last few frames.
+ const turns=max(0,Math.round(moving*1.065+p.crank/(2*PI)))
+ const work=moving-.5*min(.28*moving,.45),stroke=turns*2*PI-p.crank
+ const spin=stroke<4*work||stroke>9.4*work?work*2*PI*1.065:stroke
+ Object.assign(tr,{bike,board,walk:false,rolling:true,stroke:false,prep:0,mount:0,aboard:0,launch:0,begin:0,
+  angle:p.angle,start:{x:p.x,z:p.z},destination:dest,elapsed:0,distance:0,idx:0,blocked:0,wait:0,
+  cruise,L,cost:L,moving,brake:moving,alight,duration:moving+alight,entered:true,span:trip?.span,
+  crankFrom:p.crank,spin,revolutions:turns})
+ return tr
+}
+function alongClock(tr,time){
+ const list=tr.track
+ let lo=0,hi=tr.j
+ while(hi-lo>1){const k=(lo+hi)>>1;if(list[k].at<=time)lo=k;else hi=k}
+ const a=list[lo],b=list[hi],t=time-a.at
+ const d=t*(a.pace+.5*(b.pace-a.pace)*t/(b.at-a.at))
+ const f=N.clamp(d/(b.d-a.d))
+ return {x:N.mix(a.x,b.x,f),z:N.mix(a.z,b.z,f),a:wrap(a.a+wrap(b.a-a.a)*f),d:a.d+d,index:lo}
+}
+function redirect(dest,arrival,mode){
+ const next=rollingTrip(dest,mode)
+ if(!next||Bay.Traffic?.reserve(next)===false)return false
+ // Reserve the complete replacement before publishing its first frame.
+ // Never pass through stopPath: it parks both feet and resets velocity.
+ Bay.Life?.reserve?.(next)
+ trip=next;target=next.nodes.at(-1);route.length=0;route.push(target)
+ atGoal=arrival;autoLength=next.length;auto=next.board;noAuto=!auto
+ keys.clear();stick.x=stick.y=0;resetManual();manual=false;heldDock=null
+ Bay.UI?.destination(target,route)
+ return true
+}
+
 function follow(points,arrival=null,exact=false){
  if(!points?.length)return false
  if(Bay.Outing?.active)Bay.Outing.exit()
  const dest=points.at(-1)
  if(N.dist(p,dest)<.005){stopPath();if(arrival)arrival();return true}
+ if(!action&&!p.jump&&!O.walkOnly){
+  const moving=trip?.entered&&!trip.walk&&trip.elapsed<trip.brake
+  if(moving&&N.dist(dest,target)<.005){
+   trip.pending=null;atGoal=arrival;Bay.UI?.destination(target,route);return true
+  }
+  if(moving&&trip.elapsed<trip.aboard+(trip.stroke?trip.kick:0)){
+   // Complete the weight transfer on the current foot. Multiple taps
+   // during a push replace only the pending destination.
+   trip.pending={dest,arrival,exact};atGoal=null
+   Bay.UI?.destination(dest,[dest]);return true
+  }
+  const mode=moving?trip.mode:!trip&&p.ride===1&&!stow?'board':null
+  if(mode&&redirect(dest,arrival,mode))return true
+ }
  const tr=book(dest,exact)
  if(!tr)return false
  unpose();stopPath();manual=false
@@ -270,6 +359,7 @@ function positionAt(tr,time){
    q.a=track[j].a;return q
  }
  let u=N.clamp((time-begin)/moving)
+ if(tr.rolling)return alongClock(tr,time)
  if(tr.stroke){
   const {kick,heel,release,cut}=tr
   const a=aboard+.32*kick
@@ -336,19 +426,22 @@ function driveTrip(dt){
   if(tr.yielding>5.6){stopPath();toast('前面暂时过不去，换个落点试试。',2300)}
   return
  }
- if(Bay.Life?.clearTrip&&now>prep&&(!walk&&now>launch+(bike&&N.dist(tr.start,map.stops.A07)<.12?0:.095)||pos.d>1e-5)&&!Bay.Life.clearTrip(tr,pos)){
+ if(Bay.Life?.clearTrip&&now>prep&&(tr.rolling||!walk&&now>launch+(bike&&N.dist(tr.start,map.stops.A07)<.12?0:.095)||pos.d>1e-5)&&!Bay.Life.clearTrip(tr,pos)){
   tr.blocked+=dt;stationary()
   if(tr.blocked>2.14){stopPath();toast('前面有人，稍等一下。',1800)}
   return
  }
  tr.yielding=0;tr.blocked=0;tr.elapsed=now;tr.distance=nextDistance;tr.idx=pos.index
  const oldBoard=p.ride,oldBike=p.cycle,oldPush=p.push
- const t=walk?0:min(smooth(launch,aboard,now),1-smooth(brake,brake+alight,now))
- const stage=walk?0:N.clamp(min((now-launch)/tr.mount,1-(now-brake)/alight))
+ const t=walk?0:min(tr.rolling?1:smooth(launch,aboard,now),1-smooth(brake,brake+alight,now))
+ const stage=walk?0:N.clamp(min(tr.rolling?1:(now-launch)/tr.mount,1-(now-brake)/alight))
  p.cycle=bike?stage:0;p.ride=board?stage:0
  p.push=tr.stroke&&!tr.coastKick&&now>aboard&&now<aboard+tr.kick?(now-aboard)/tr.kick:0
  const roll=N.clamp((now-aboard)/max(.001,brake-aboard))
- p.crank=bike?wrap(2*PI*tr.revolutions*coast(roll,min(.24,.49/tr.moving),min(.27,.54/tr.moving))):0
+ if(tr.rolling){
+  p.crank=bike?wrap(tr.crankFrom+tr.spin*coast(roll,0,min(.28,.45/tr.moving))):0
+  if(board&&oldPush>0){p.push=oldPush+dt/.45;if(p.push>=1)p.push=0}
+ }else p.crank=bike?wrap(2*PI*tr.revolutions*coast(roll,min(.24,.49/tr.moving),min(.27,.54/tr.moving))):0
  const a=prep&&now<prep?wrap(tr.angle+wrap(pos.a-tr.angle)*smooth(0,prep,now)):pos.a
  const bend=wrap(track[min(track.length-1,pos.index+6)].a-a)
  p.balance=N.mix(p.balance,board?N.clamp(bend*.58,-.18,.18)*t:0,1-exp(-dt*12))
@@ -376,6 +469,11 @@ function driveTrip(dt){
    route[0]=q;route.length=1
    if(q.d<tr.length-.02)route.push(target)
  }else{route[0]=target;route.length=1}
+ if(tr.pending&&now>=aboard+(tr.stroke?tr.kick:0)){
+  const {dest,arrival,exact}=tr.pending;tr.pending=null
+  if(go(dest,arrival,exact))return
+  Bay.UI?.destination(target,route)
+ }
  if(now>=tr.duration-1e-8){
   const done=atGoal
   p.x=target.x;p.z=target.z;stationary();p.push=p.ride=p.cycle=p.crank=p.balance=0;p.board=false
@@ -639,7 +737,21 @@ function drive(dt){
 // Parallel strides still use the full length, even along the edge.
 function railStride(){
  const span=N.onBridge(p,1.45)
- if(!span)return 1
+ if(!span){
+  // A shoe reaches beyond the centre mask when walking into a trunk,
+  // low wall or a post. Shorten the final step along the approach only.
+  // Keep parallel strides and the route's timed gait unchanged.
+  if(trip||Bay.Outing?.active)return 1
+  const u=sin(p.angle),v=cos(p.angle),reach=.64
+  if(N.valid(p.x+u*reach,p.z+v*reach))return 1
+  let lo=0,hi=reach
+  for(let i=0;i<5;i++){
+   const d=(lo+hi)*.5
+   if(N.valid(p.x+u*d,p.z+v*d))lo=d
+   else hi=d
+  }
+  return .32+.68*smooth(.023,.62,(lo+hi)*.5)
+ }
  const {bridge:b,t,c}=span,x=b.b[0]-b.a[0],z=b.b[1]-b.a[1]
  const side=(c<0?-1:1)*(b.width*.5-.078)/b.length
  const dx=b.a[0]+x*t+z*side-p.x,dz=b.a[1]+z*t-x*side-p.z,d=hypot(dx,dz)
@@ -734,14 +846,20 @@ function present(dt){
 let previous=null,picture=null
 function pictureAt(){
  if(Bay.Outing?.active||p.jump||action||!p.speed||!previous)return null
- if(trip?.entered){
+ // A new destination can arrive between two physics steps on a
+ // high-refresh display. Finish drawing that last step on its original
+ // tangent before sampling the new path. The body and wheels stay in sync.
+ const joining=trip?.rolling&&trip.elapsed===0
+ if(trip?.entered&&!joining){
   if(trip.blocked||trip.yielding||trip.elapsed<trip.begin||trip.elapsed>=trip.brake)return null
   const time=max(trip.begin,trip.elapsed+sub-1/90)
   const now=positionAt(trip,time)
   now.time=time
   return now
  }
- if(manual){
+ // Keyboard and touch walkers use the same 90 Hz contacts as an
+ // automatic trip. Interpolate only the pose between two clear steps.
+ if(joining||manual||!trip&&!p.ride&&!p.cycle){
   const t=N.clamp(sub*90)
   return {x:N.mix(previous.x,p.x,t),z:N.mix(previous.z,p.z,t),a:wrap(previous.a+t*wrap(p.angle-previous.a))}
  }
@@ -803,5 +921,5 @@ function listen(){
  for(const k of ['pointerup','pointercancel','lostpointercapture'])surface.addEventListener(k,release)
  addEventListener('blur',()=>{down=null})
 }
-Bay.Motion={init,assign,teleport,contacts,step,get remainder(){return sub},get picture(){return picture},pointAt,positionAt,listen,tap,go,follow,goBridge,keys,stick,stopPath,requestJump,boardToggle,pose,unpose,cancel,nearest,actAt,player:p,get trip(){return trip},get route(){return route},get target(){return target},get action(){return action},get manual(){return manual},get auto(){return auto}}
+Bay.Motion={init,assign,teleport,contacts,step,get remainder(){return sub},get picture(){return picture},pointAt,positionAt,listen,tap,go,follow,goBridge,keys,stick,stopPath,requestJump,boardToggle,pose,unpose,cancel,nearest,actAt,player:p,get trip(){return trip},get route(){return route},get target(){return trip?.pending?.dest||target},get action(){return action},get manual(){return manual},get auto(){return auto}}
 })()

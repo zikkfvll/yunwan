@@ -163,7 +163,8 @@ function sunlight(){
 // The toon figure consists of many overlapping solids. Give all faces at a
 // given pixel the exact same depth, so blending happens once even on a wing.
 // Sample the cached town shadow to avoid doubling the shade under an eave.
-const shadePixel=`
+const cloudFilter=Bay.Climate?.cloudLight||'float ycTransmission(vec3 p){return 1.;}\n'
+const shadePixel=cloudFilter+`
  #include <packing>
  varying vec2 at;
  varying float density;
@@ -174,7 +175,7 @@ const shadePixel=`
  uniform float level;
  void main(){
   if(rim.z>0. && distance(at,rim.xy)>rim.z)discard;
-  float opacity=density;
+  float opacity=density*ycTransmission(vec3(at.x,level,at.y));
   if(texel.x>0.){
    vec3 p=(solar*vec4(at.x,level+.027,at.y,1.)).xyz;
    if(all(greaterThan(p,vec3(.001)))&&all(lessThan(p,vec3(.999)))){
@@ -194,6 +195,8 @@ const shadePixel=`
 function receiverMesh(g,y,uniforms,vertexShader,label){
  const u={level:{value:y},plane:{value:V()},rim:{value:V()},solar:{value:new T.Matrix4()},
   slope:{value:new T.Vector2()},texel:{value:new T.Vector2()},depths:{value:null},...uniforms}
+ const climate=Bay.Climate?.uniforms
+ if(climate){u.ycLayer=climate.ycLayer;u.ycClouds=climate.ycClouds}
  const mat=new T.ShaderMaterial({side:T.DoubleSide,transparent:true,depthWrite:true,depthFunc:T.LessDepth,
   forceSinglePass:true,uniforms:u,vertexShader,fragmentShader:shadePixel})
  const mesh=new T.Mesh(g,mat)

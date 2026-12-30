@@ -248,7 +248,8 @@ const waterFS=`
     glints=oval(door,vec2(2.37,1.25),.14)*smoothstep(.06,.21,abs(fract(door.x*1.47)-.5));
     tint=mix(tint,mix(vec3(.134,.27,.32),vec3(1.,.664,.258),sky.y),glints);
   #endif
-  float shade=max(ao*(.49-.105*sky.x),umbra*.46*solarPower);
+  float transmission=ycTransmission(vec3(lake.x,-.837,lake.y));
+  float shade=max(ao*(.49-.105*sky.x),umbra*.46*solarPower*transmission);
   float r=max(.39*hull,.505*reflection)*(.85+1.25*ripple+.108*comb);
   tint*=1.-sky.x*(.52-.45*glints);
   float a=r+shade*(1.-r);
@@ -278,7 +279,10 @@ const waterFS=`
  }`
 function waterline(i,extent){
  const uniforms={...weather,solar:{value:new T.Vector2()},mirror:{value:new T.Vector2()},halfSize:{value:extent},heel:{value:new T.Matrix3()},dkHeave:{value:0},fade:{value:1}}
- const material=new T.ShaderMaterial({uniforms,vertexShader:waterVS,fragmentShader:waterFS,
+ const climate=Bay.Climate
+ if(climate)Object.assign(uniforms,{ycLayer:climate.uniforms.ycLayer,ycClouds:climate.uniforms.ycClouds})
+ const filter=climate?.cloudLight||'float ycTransmission(vec3 p){return 1.;}\n'
+ const material=new T.ShaderMaterial({uniforms,vertexShader:waterVS,fragmentShader:filter+waterFS,
   transparent:true,depthWrite:false,defines:[{FERRY:1},{WOOD:1},{SAIL:1}][i]})
  const g=new T.PlaneGeometry(1,1).rotateX(-PI*.5)
  g.attributes.position.setUsage(T.DynamicDrawUsage)
@@ -489,28 +493,11 @@ function cruise(b,t){
  a.needsUpdate=true
 }
 
-// Surface nets on a small scalar field. Each crown, shelf and torn-off wisp
-// contributes an ellipsoid to one continuous skin, including the underside.
-// Sample the gradient and local sky clearance once, never in the frame loop.
-function cumulus(id,rand){
- const grid=1.5,X=38,Y=23,Z=22,plane=X*Y,N=plane*Z
- const field=new Float32Array(N).fill(4),ids=new Uint16Array(N)
- const step=[1,X,plane],corners=[0,1,X,X+1,plane,plane+1,plane+X,plane+X+1]
- function puff(x,y,z,w,h,d){
-  x=19+x/grid;y=7+y/grid;z=11+z/grid
-  w/=grid;h/=grid;d/=grid
-  const margin=2.7,scale=grid*min(w,h,d),reach=1+margin/scale
-  const lo=(a,r)=>max(1,ceil(a-r*reach)),hi=(a,r,n)=>min(n-2,floor(a+r*reach))
-  const x1=hi(x,w,X),y1=hi(y,h,Y),z1=hi(z,d,Z),x0=lo(x,w),y0=lo(y,h),z0=lo(z,d)
-  for(let k=z0;k<=z1;k++)for(let j=y0;j<=y1;j++){
-   const b=((k-z)/d)**2+((j-y)/h)**2
-   for(let i=x0;i<=x1;i++){
-    const n=i+j*X+k*plane,v=scale*(sqrt(((i-x)/w)**2+b)-1),u=field[n]
-    const a=max(0,1-abs(v-u)/1.74)
-    field[n]=min(v,u)-.435*a*a
-   }
-  }
- }
+// Keep the original procedural sequence independent of the camera. The same
+// ellipsoids drive both the distant cloud mesh and the local light footprint.
+function cloudProfile(id,rand){
+ const parts=[]
+ const puff=(...shape)=>parts.push(shape)
  // The profiles range from a low split shelf to two offset towers.
  const count=3+id%3,peak=1+floor(rand()*(count-2)),lean=(rand()-.5)*.37
  const shelf=15+rand()*3.6
@@ -559,6 +546,31 @@ function cumulus(id,rand){
  if(id===3)puff(1,-2.43,8.06,3.27,1.78,2.39)
  if(id===5)puff(-17.18,-2.63,5.84,4.26,1.59,2.12)
  if(id%3===1)puff(-side*20.82,-1.54,5.05,2.22,1.22,1.63)
+ return parts
+}
+// Surface nets on a small scalar field. Each crown, shelf and torn-off wisp
+// contributes an ellipsoid to one continuous skin, including the underside.
+// Sample the gradient and local sky clearance once, never in the frame loop.
+function cloudData(parts){
+ const grid=1.5,X=38,Y=23,Z=22,plane=X*Y,N=plane*Z
+ const field=new Float32Array(N).fill(4),ids=new Uint16Array(N)
+ const step=[1,X,plane],corners=[0,1,X,X+1,plane,plane+1,plane+X,plane+X+1]
+ function puff(x,y,z,w,h,d){
+  x=19+x/grid;y=7+y/grid;z=11+z/grid
+  w/=grid;h/=grid;d/=grid
+  const margin=2.7,scale=grid*min(w,h,d),reach=1+margin/scale
+  const lo=(a,r)=>max(1,ceil(a-r*reach)),hi=(a,r,n)=>min(n-2,floor(a+r*reach))
+  const x1=hi(x,w,X),y1=hi(y,h,Y),z1=hi(z,d,Z),x0=lo(x,w),y0=lo(y,h),z0=lo(z,d)
+  for(let k=z0;k<=z1;k++)for(let j=y0;j<=y1;j++){
+   const b=((k-z)/d)**2+((j-y)/h)**2
+   for(let i=x0;i<=x1;i++){
+    const n=i+j*X+k*plane,v=scale*(sqrt(((i-x)/w)**2+b)-1),u=field[n]
+    const a=max(0,1-abs(v-u)/1.74)
+    field[n]=min(v,u)-.435*a*a
+   }
+  }
+ }
+ for(const part of parts)puff(...part)
  // Resolve diagonal-only contacts so two puffs cannot share one edge.
  for(let sweep=0;sweep<2;sweep++)for(let n=plane;n<N-plane-X-1;n++)if(abs(field[n])<3.5){
   for(let axis=0;axis<3;axis++){
@@ -611,11 +623,53 @@ function cumulus(id,rand){
    else tri.push(a,d,c,a,c,b)
   }
  }
+ return [new Float32Array(pos),new Float32Array(norm),new Float32Array(open),new Uint16Array(tri)]
+}
+// The same profiles feed the sun projection and the visible sky. Send the
+// scalar fields to a short-lived worker before the camera leaves the kerb.
+// Local files, reduced motion and blocked blob URLs keep a synchronous path.
+let skyJob
+function prepareSky(){
+ const idle=window.requestIdleCallback?f=>requestIdleCallback(f,{timeout:350}):f=>setTimeout(f,35)
+ let timer=0
+ function fallback(){
+  if(!skyJob){
+   const f=forms.find(f=>!f.mesh&&!f.buffers)
+   if(!f)return
+   f.buffers=cloudData(f.parts)
+   idle(fallback)
+  }
+ }
+ function stop(){
+  clearTimeout(timer);skyJob?.terminate();skyJob=null
+  if(forms.some(f=>!f.mesh&&!f.buffers))idle(fallback)
+ }
+ idle(()=>{if(!shores.length)cloudEdges()})
+ if(typeof Worker==='undefined'){idle(fallback);return}
+ try{
+  const code=['"use strict";const {min,max,abs,hypot,floor,ceil,sqrt}=Math,smooth=',smooth.toString(),';\n',
+   cloudData.toString(),';\nself.onmessage=({data})=>{for(const parts of data){const b=cloudData(parts);self.postMessage(b,b.map(a=>a.buffer))}}']
+  const url=URL.createObjectURL(new Blob(code,{type:'text/javascript'}))
+  try{skyJob=new Worker(url,{name:'Yunwan clouds'})}finally{URL.revokeObjectURL(url)}
+  let index=0
+  skyJob.onmessage=({data})=>{
+   const f=forms[index++]
+   if(!f.mesh)f.buffers=data
+   if(index===forms.length)stop()
+  }
+  skyJob.onerror=skyJob.onmessageerror=e=>{e.preventDefault?.();stop()}
+  timer=setTimeout(stop,16000)
+  skyJob.postMessage(forms.map(f=>f.parts))
+ }catch{stop()}
+}
+function cumulus(form){
+ const [pos,norm,open,tri]=form.buffers||cloudData(form.parts)
+ form.buffers=null
  const g=new T.BufferGeometry()
- g.setAttribute('position',new T.Float32BufferAttribute(pos,3))
- g.setAttribute('normal',new T.Float32BufferAttribute(norm,3))
- g.setAttribute('openness',new T.Float32BufferAttribute(open,1))
- g.setIndex(tri);g.computeBoundingSphere()
+ g.setAttribute('position',new T.BufferAttribute(pos,3))
+ g.setAttribute('normal',new T.BufferAttribute(norm,3))
+ g.setAttribute('openness',new T.BufferAttribute(open,1))
+ g.setIndex(new T.BufferAttribute(tri,1));g.computeBoundingSphere()
  return g
 }
 const cloudVS=`
@@ -637,7 +691,7 @@ const cloudVS=`
 const cloudFS=`
  uniform vec4 sky;
  uniform vec3 sun;
- uniform float rain;
+ uniform float rain,solarPower;
  varying float fade;
  varying vec3 n;
  varying vec2 form;
@@ -645,14 +699,16 @@ const cloudFS=`
   vec3 unit=normalize(n),lit=normalize(mat3(viewMatrix)*sun);
   float height=smoothstep(-2.8,11.,form.y);
   float key=dot(unit,lit);
-  float scattering=smoothstep(-.55,.92,key);
+  // With no beam, skylight and the exposed upper surface shape the cloud.
+  float diffuse=.382+.24*dot(unit,mat3(viewMatrix)[1]);
+  float scattering=mix(diffuse,smoothstep(-.55,.92,key),solarPower);
   float lightness=clamp(.32*form.x+.48*scattering+.27*height,.0,1.);
   float rim=pow(1.-clamp(unit.z,.0,1.),2.);
   vec3 shade=mix(vec3(.699,.669,.811),vec3(.516,.592,.704),rain);
   vec3 cream=mix(vec3(1.,.989,.923),vec3(.845,.883,.914),rain);
   vec3 cloud=mix(shade,cream,smoothstep(.02,.951,lightness));
   cloud+=vec3(.045,.036,.016)*rim;
-  cloud=mix(cloud,vec3(1.,.663,.454),sky.z*(.42+.26*key));
+  cloud=mix(cloud,vec3(1.,.663,.454),sky.z*(.42+.26*key*solarPower));
   cloud=mix(cloud,vec3(1.,.789,.754),sky.w*.47);
   vec3 moon=mix(vec3(.193,.246,.388),vec3(.574,.659,.775),lightness)+.065*rim;
   gl_FragColor=vec4(mix(cloud,moon,sky.x),fade*(1.-.29*rim));
@@ -663,7 +719,8 @@ const ox=108,oz=14
 const horizontal=(x,z)=>(x-ox)*rx+(z-oz)*rz
 const vertical=(x,z)=>((x-ox)*rz-(z-oz)*rx)*pitch
 const shores=[],crossings=[],batches=[],pivot=new T.Object3D(),opacity=new T.Color()
-let cloudShade
+const forms=[]
+let cloudMaterial
 function batch(geometry,material,count,order,name){
  const mesh=new T.InstancedMesh(geometry,material,count)
  mesh.setColorAt(0,opacity)
@@ -680,60 +737,55 @@ function push(mesh,a){
 }
 function atmosphere(){
  const rand=random(Bay.test?614519:floor(Math.random()*4294967296))
- const material=new T.ShaderMaterial({uniforms:weather,vertexShader:cloudVS,fragmentShader:cloudFS,transparent:true,depthWrite:false})
- const forms=Array.from({length:7},(_,i)=>batch(cumulus(i,rand),material,96,16,'海风 · 积云'))
- const shade=new T.ShaderMaterial({transparent:true,depthWrite:false,
-  vertexShader:`
-   varying vec3 spot;
-   void main(){
-    spot=vec3(2.*position.xy,instanceColor.x);
-    gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);
-   }`,
-  fragmentShader:`
-   varying vec3 spot;
-   void main(){
-    float t=max(0.,1.-dot(spot.xy,spot.xy));
-    gl_FragColor=vec4(.193,.237,.367,t*t*t*spot.z);
-   }`
- })
- cloudShade=batch(new T.PlaneGeometry(1,1),shade,192,1,'云影')
- // A soft exclusion strip above each island also accounts for roofs and trees.
- for(const [c,[loop]] of Bay.plan.land){
-  const points=loop.map(([x,z])=>[horizontal(x,z),vertical(x,z)])
-  const left=floor(min(...points.map(p=>p[0]))),right=ceil(max(...points.map(p=>p[0])))
-  const low=[],high=[]
-  for(let i=left;i<=right;i++){
-   const x=i+.5
-   let lo=Infinity,hi=-Infinity
-   for(let j=0;j<points.length;j++){
-    const [a,b]=points[j],[u,v]=points[(j+1)%points.length]
-    if((a<x)!==(u<x)){
-     const y=b+(x-a)*(v-b)/(u-a)
-     lo=min(lo,y);hi=max(hi,y)
-    }
-   }
-   for(const b of Bay.plan.blocks)if(b.city===c&&abs(horizontal(b.x,b.z)-x)<.5*(b.w*rx-b.d*rz)){
-    hi=max(hi,vertical(b.x,b.z)+b.h*lift-6)
-   }
-   low.push(lo-3.9);high.push(hi+9)
-  }
-  shores.push({left,low,high})
- }
- for(const {a,b} of Bay.plan.ports){
-  const x=horizontal(...a),y=vertical(...a)
-  crossings.push([x,y,horizontal(...b)-x,vertical(...b)-y])
+ cloudMaterial=new T.ShaderMaterial({uniforms:weather,vertexShader:cloudVS,fragmentShader:cloudFS,transparent:true,depthWrite:false})
+ for(let i=0;i<7;i++)forms.push({parts:cloudProfile(i,rand),mesh:null})
+ if(Bay.Climate?.uniforms.ycClouds){
+  const t=new T.DataTexture(shadowBytes,skyW,skyH,T.RedFormat)
+  t.name='海风 · 积云透光';t.magFilter=t.minFilter=T.LinearFilter
+  t.generateMipmaps=false;t.needsUpdate=true
+  Bay.Climate.uniforms.ycClouds.value=t
  }
  // Strata with unequal pitch keep the gaps between cloud streets irregular.
  for(let j=-9;j<=9;j++){
   const outer=abs(j)>4,step=outer?122:74,count=outer?6:10
   const start=rand()*step,rate=.53+rand()*.47
   for(let i=0;i<count;i++){
-   const mesh=forms[(i+j*3+70+floor(rand()*3))%forms.length]
+   const form=forms[(i+j*3+70+floor(rand()*3))%forms.length]
    const size=(outer?1.52:1)*(.39+.574*rand()),height=34+rand()*34
    const yaw=az+(rand()-.5)*1.03,scale=V(size,size*(.63+.55*rand()),size*(.83+.41*rand()))
    const y=j*31+(outer?Math.sign(j)*(abs(j)-4)*27:0)+(rand()-.5)*(outer?39:23)
-   banks.push({mesh,yaw,scale,size,y,x:i*step+start+(rand()-.5)*32,span:step*count,rate,height,phase:rand()*TAU})
+   banks.push({form,yaw,scale,size,y,x:i*step+start+(rand()-.5)*32,span:step*count,rate,height,phase:rand()*TAU})
   }
+ }
+}
+function cloudEdges(){
+ // A soft exclusion strip above each island also accounts for roofs and trees.
+ for(const [c,[loop]] of Bay.plan.land){
+  const points=loop.map(([x,z])=>[horizontal(x,z),vertical(x,z)])
+  const left=floor(min(...points.map(p=>p[0]))),right=ceil(max(...points.map(p=>p[0])))
+  // Traverse the columns crossed by each shore edge only. The half-open
+  // interval matches the former per-column ray test even at a shared tip.
+  const low=new Float64Array(right-left+1).fill(Infinity),high=new Float64Array(low.length).fill(-Infinity)
+  for(let j=0;j<points.length;j++){
+   const [a,b]=points[j],[u,v]=points[(j+1)%points.length]
+   for(let i=floor(min(a,u)+.5);i<=max(a,u)-.5;i++){
+    const y=b+(i+.5-a)*(v-b)/(u-a),k=i-left
+    low[k]=min(low[k],y);high[k]=max(high[k],y)
+   }
+  }
+  for(let i=left;i<=right;i++){
+   const x=i+.5
+   let lo=low[i-left],hi=high[i-left]
+   for(const b of Bay.plan.blocks)if(b.city===c&&abs(horizontal(b.x,b.z)-x)<.5*(b.w*rx-b.d*rz)){
+    hi=max(hi,vertical(b.x,b.z)+b.h*lift-6)
+   }
+   low[i-left]=lo-3.9;high[i-left]=hi+9
+  }
+  shores.push({left,low,high})
+ }
+ for(const {a,b} of Bay.plan.ports){
+  const x=horizontal(...a),y=vertical(...a)
+  crossings.push([x,y,horizontal(...b)-x,vertical(...b)-y])
  }
 }
 function clearance(x,y,size){
@@ -750,17 +802,87 @@ function clearance(x,y,size){
  }
  return smooth(-1.5*size,13*size,d)
 }
+// Project each ellipsoid onto the ground, shearing the two axes by sun
+// elevation. P = [1,-sx,0; 0,-sz,1], covariance P R diag(r²) Rᵀ Pᵀ.
+// A small penumbra suppresses crisp silhouettes at cloud altitude. The
+// bounded optical union leaves enough skylight through overlapping wisps.
+const skyW=192,skyH=128,shadowBytes=new Uint8Array(skyW*skyH)
+let shadowTime=-Infinity
+function castCloud(b,cx,cz,sx,sz,edge){
+ const c=cos(b.yaw),s=sin(b.yaw),{scale}=b
+ const soft=(1.61+.026*b.height)**2
+ for(const part of b.form.parts){
+  const u=part[0]*scale.x,v=part[1]*scale.y,w=part[2]*scale.z
+  const x=(cx+c*u+s*w-sx*v+84)*.5-.5,z=(cz-s*u+c*w-sz*v+114)*.5-.5
+  const a=(part[3]*scale.x)**2,h=(part[4]*scale.y)**2,d=(part[5]*scale.z)**2
+  const xx=.556*(c*c*a+s*s*d+sx*sx*h)+soft,zz=.556*(s*s*a+c*c*d+sz*sz*h)+soft
+  const xz=.556*(s*c*(d-a)+sx*sz*h),det=xx*zz-xz*xz
+  const wx=sqrt(xx),wz=sqrt(zz)
+  const x0=max(1,ceil(x-wx)),x1=min(skyW-2,floor(x+wx))
+  const z0=max(1,ceil(z-wz)),z1=min(skyH-2,floor(z+wz))
+  const depth=edge*min(.69,.19+.089*sqrt(h))
+  const a00=zz/det,a01=-2*xz/det,a11=xx/det
+  for(let j=z0;j<=z1;j++){
+   const dz=j-z,t=1-a11*dz*dz,k=a01*dz
+   for(let i=x0,n=j*skyW+x0;i<=x1;i++,n++){
+    const dx=i-x,q=t-dx*(a00*dx+k)
+    if(q>0)shadowBytes[n]+=depth*q*q*(255-shadowBytes[n])+.5
+   }
+  }
+ }
+}
+function cloudHeight(b,x,t){
+ return b.y+sin(b.phase+t*.064)*2.8+4.7*sin(.035*x+.68*b.y)
+}
+function overcast(reveal){
+ const env=Bay.Climate?.uniforms
+ if(!env?.ycClouds.value)return
+ const layer=env.ycLayer.value
+ if(reveal===0||solarPower.value<=0){layer.z=0;return}
+ const time=clock.value,sx=light.x/light.y,sz=light.z/light.y
+ const change=max(abs(layer.x-sx),abs(layer.y-sz))
+ layer.z=.343*reveal
+ // In still weather and a frozen clock there is no texture upload. During
+ // a time change refine the rate so even a low sun stays on its own ray.
+ if(time-shadowTime<.125&&change<.004)return
+ shadowTime=time;layer.x=sx;layer.y=sz
+ shadowBytes.fill(0)
+ for(const b of banks){
+  const x=(b.x+b.rate*time)%b.span-b.span*.5,y=cloudHeight(b,x,time)
+  const front=(b.height*lift-y)/pitch
+  const cx=ox+rx*x-rz*front-sx*b.height,cz=oz+rz*x+rx*front-sz*b.height
+  const r=(36+22*max(abs(sx),abs(sz)))*b.size+9
+  if(cx< -84-r||cx>300+r||cz< -114-r||cz>142+r)continue
+  // The reveal around the walker is solely a camera cutaway. It must not
+  // move the sun shadow as the visitor pans or approaches a building.
+  castCloud(b,cx,cz,sx,sz,smooth(.51,.395,abs(x)/b.span))
+ }
+ env.ycClouds.value.needsUpdate=true
+}
 function clouds(reveal,player){
+ overcast(reveal)
+ const span=max(view.w,view.h*.84),zoom=smooth(50,101,span),wide=smooth(102,221,span)
+ // Local visits need only the profiles. Warm one surface net per zoom
+ // frame, before the clouds become opaque enough to see in the overview.
+ if(reveal>0&&batches.length<forms.length&&(zoom>0||view.zoom<.999)){
+  if(!shores.length)cloudEdges()
+  const count=zoom>.34?forms.length:batches.length+1
+  while(batches.length<count){
+   const f=forms[batches.length]
+   if(skyJob&&!f.buffers&&zoom<.34&&!O.reduced)break
+   f.mesh=batch(cumulus(f),cloudMaterial,96,16,'海风 · 积云')
+  }
+ }
+ for(const mesh of batches){mesh.count=0;mesh.visible=false}
+ if(zoom===0||reveal===0)return
  const midX=horizontal(view.mid.x,view.mid.z),midY=vertical(view.mid.x,view.mid.z)
  const planeX=horizontal(player.x,player.z),planeY=vertical(player.x,player.z)
  const time=clock.value
- const span=max(view.w,view.h*.84),zoom=smooth(50,101,span),wide=smooth(102,221,span)
  const {top,bottom}=view.camera
- for(const mesh of batches)mesh.count=0
  for(const b of banks){
-  const {mesh,phase,size,height}=b
-  if(zoom===0)break
-  const x=(b.x+b.rate*time)%b.span-b.span*.5,y=b.y+sin(phase+time*.064)*2.8+4.7*sin(.035*x+.68*b.y)
+  const {form,size,height}=b
+  if(!form.mesh)continue
+  const x=(b.x+b.rate*time)%b.span-b.span*.5,y=cloudHeight(b,x,time)
   const dx=x-midX,dy=y-midY
   if(abs(dx)>view.w*.5+size*31||dy>top+size*18||dy<bottom-size*24)continue
   const space=clearance(x,y,size)
@@ -773,14 +895,7 @@ function clouds(reveal,player){
   const front=(height*lift-y)/pitch
   pivot.position.set(ox+rx*x-rz*front,height,oz+rz*x+rx*front)
   pivot.rotation.set(0,b.yaw,0);pivot.scale.copy(b.scale)
-  push(mesh,alpha)
-  const feather=1-smooth(0,18*size,max(abs(dx)-view.w*.5,dy-top,bottom-dy))
-  const shade=.153*alpha*feather*solarPower.value
-  if(shade>.008){
-   pivot.position.x-=light.x*height/light.y;pivot.position.z-=light.z*height/light.y;pivot.position.y=sea+.009
-   pivot.scale.set(64*size,39*size,1);pivot.rotation.set(-PI*.5,0,az)
-   push(cloudShade,shade)
-  }
+  push(form.mesh,alpha)
  }
  for(const mesh of batches){
   mesh.visible=mesh.count>0
@@ -830,13 +945,15 @@ function vapour(){
  mesh.name='云湾 · 海雾';mesh.frustumCulled=false;mesh.renderOrder=15
  return mesh
 }
-function init(v){
+function init(v){for(const _ of assemble(v)){}}
+function* assemble(v){
  if(view||!v?.town)return
  view=v
  world=new T.Group();world.name='海风与行舟'
  mist=vapour();world.add(mist)
- lanes.forEach((_,i)=>makeBoat(i))
- atmosphere()
+ for(let i=0;i<lanes.length;i++){yield;makeBoat(i)}
+ yield
+ atmosphere();prepareSky()
  view.town.add(world)
  update(0)
 }
@@ -868,5 +985,12 @@ function update(dt=0,player=Bay.player||view?.mid){
  }
  clouds(stage,player||view.mid)
 }
-Bay.Drift={init,update}
+function queueView(){
+ const f=forms[batches.length]
+ if(!f||!f.buffers)return true
+ f.mesh=batch(cumulus(f),cloudMaterial,96,16,'海风 · 积云')
+ f.mesh.visible=false
+ return batches.length===forms.length
+}
+Bay.Drift={init,assemble,update,queueView}
 })()

@@ -308,21 +308,61 @@ function setupMeshes(){
   `)
  }
  Bay.Climate?.accent?.(leafMat,'foliage','1.')
- for(const [k,s] of Object.entries(species))batch(k,blade(k,s),leafMat,64)
+ // Declare the pigment attribute before precompiling, not on the first
+ // windy frame when setColorAt would otherwise trigger a different shader.
+ const white=new T.Color(0xffffff)
+ for(const [k,s] of Object.entries(species))batch(k,blade(k,s),leafMat,64).setColorAt(0,white)
  batch('bead',pearl(),new T.MeshPhongMaterial({vertexColors:true,specular:0xb8ffff,shininess:24}),36)
  Bay.Climate?.accent?.(batches.bead.material)
- const shade=batch('contact',contactDisc(),new T.MeshBasicMaterial({
-  color:0x3e3028,vertexColors:true,transparent:true,depthWrite:false,side:T.DoubleSide
+ // Split ambient contact from the airborne shadow. A roof, the shadow
+ // of a tree or a cloud only intercepts the latter. The leaf is small
+ // enough for all of its vertices to share the light at its centre.
+ const climate=Bay.Climate,u={solar:{value:new T.Matrix4()},depths:{value:null},texel:{value:0}}
+ if(climate){u.ycLayer=climate.uniforms.ycLayer;u.ycClouds=climate.uniforms.ycClouds}
+ const filter=climate?.cloudLight||'float ycTransmission(vec3 p){return 1.;}\n'
+ const shade=batch('contact',contactDisc(),new T.ShaderMaterial({
+  uniforms:u,vertexColors:true,transparent:true,depthWrite:false,side:T.DoubleSide,forceSinglePass:true,
+  vertexShader:`
+   attribute vec2 leafCoverage;
+   varying vec3 leafBase;
+   varying vec2 leafInk;
+   void main(){
+    leafInk=leafCoverage*color.a;
+    leafBase=(modelMatrix*instanceMatrix[3]).xyz;
+    gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);
+   }`,
+  fragmentShader:filter+`
+   #include <packing>
+   varying vec2 leafInk;
+   varying vec3 leafBase;
+   uniform sampler2D depths;
+   uniform mat4 solar;
+   uniform float texel;
+   void main(){
+    float projection=leafInk.y;
+    if(projection>.0){
+     projection*=ycTransmission(leafBase);
+     vec3 q=(solar*vec4(leafBase+vec3(0.,.022,0.),1.)).xyz;
+     if(texel>.0&&all(greaterThan(q,vec3(.001)))&&all(lessThan(q,vec3(.999)))){
+      vec2 d=vec2(texel);float z=q.z-.00012;
+      projection*=.25*(step(z,unpackRGBAToDepth(texture2D(depths,q.xy+d)))+
+          step(z,unpackRGBAToDepth(texture2D(depths,q.xy-d)))+
+          step(z,unpackRGBAToDepth(texture2D(depths,q.xy+vec2(d.x,-d.y))))+
+          step(z,unpackRGBAToDepth(texture2D(depths,q.xy+vec2(-d.x,d.y)))));
+     }
+    }
+    gl_FragColor=vec4(.048,.0296,.0212,leafInk.x+projection);
+    #include <colorspace_fragment>
+   }`
  }),144)
  shade.renderOrder=2
- // Each instance fades independently. The source colour already has alpha.
- const coverage=new T.InstancedBufferAttribute(new Uint8Array(shade.instanceMatrix.count),1,true)
+ const coverage=new T.InstancedBufferAttribute(new Uint8Array(shade.instanceMatrix.count*2),2,true)
  shade.geometry.setAttribute('leafCoverage',coverage.setUsage(T.DynamicDrawUsage))
- shade.material.onBeforeCompile=s=>{
-  s.vertexShader='attribute float leafCoverage;\n'+s.vertexShader.replace('#include <color_vertex>',
-   '#include <color_vertex>\n#ifdef USE_COLOR_ALPHA\n vColor.a*=leafCoverage;\n#endif')
+ shade.onBeforeRender=()=>{
+  const light=Bay.View?.sun,m=light?.shadow,t=light?.castShadow&&m?.map?.texture
+  if(t)u.solar.value.copy(m.matrix)
+  u.depths.value=t||null;u.texel.value=t ? .52/m.mapSize.x : 0
  }
- shade.material.customProgramCacheKey=()=>'loose-leaf-contact-1'
  batch('basin',new T.RingGeometry(.88,1,26),new T.MeshBasicMaterial({
   color:0xd6f7f4,side:T.DoubleSide,depthWrite:false,transparent:true,opacity:.68
  }),5)
@@ -350,7 +390,7 @@ function paint(p){
    const opacity=lerp(1,direct,gap)*ratio
    if(opacity<.004)continue
    const lift=h*gap
-   coverage.setX(shade.count,opacity)
+   coverage.setXY(shade.count,(1-gap)*ratio,gap*direct*ratio)
    put(shade,b.x-sx*lift,b.floor+.007,b.z-sz*lift,0,b.yaw,0,
     (.65*b.s.w*q+.034)*ratio,1,(.66*b.s.l*q+.022)*ratio)
   }

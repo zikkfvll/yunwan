@@ -186,10 +186,16 @@ const surface=`
  float yfBand(float t,float halfWidth,float aa){
   return 1.-smoothstep(halfWidth-aa,halfWidth+aa,abs(fract(t+.5)-.5));
  }
- vec3 yfSurface(vec3 paint,float kind,out vec3 sheen){
-  sheen=vec3(0.);
+ // The world normal has its sign, unlike the unsigned texture basis. In
+ // particular the underside of a roof sees the ground and stays dry.
+ vec3 yfSurface(vec3 paint,float kind,vec3 face,out vec3 sheen,out vec3 key){
+  sheen=vec3(0.);key=vec3(0.);
   vec3 p=yfPoint.xyz,n=yfFace.xyz;
   float up=n.y,side=step(n.z,n.x);
+  float top=max(0.,face.y),skyLight=1.;
+  #ifdef YUN_CLIMATE
+   skyLight=1.-.907*ycSky.x;
+  #endif
   vec2 front=vec2(mix(p.x,-p.z,side),p.y);
   vec2 plane=up>.626?p.xz:front;
   float y=p.y/max(yfRecipe.w,.1);
@@ -213,6 +219,7 @@ const surface=`
   float foot=(1.-smoothstep(.005,.54+coarse*.31,p.y))*(1.-.69*up);
   float occluded=mix((1.-bayAO)*.62,(.82353-lightmap)*1.12+.058*(1.-bayAO),ready);
   float shade=clamp(1.055-yfTune.x*(occluded+.235*foot),.29,1.26);
+  float shelter=clamp(shade*shade,.12,1.);
   float sheetCoord=yfRecipe.y==4.?p.z*1.49:p.x*1.32;
   if(yfRecipe.y==6.)sheetCoord=p.x*.875;
   if(yfRecipe.y==11.)sheetCoord=p.x*1.078;
@@ -239,6 +246,10 @@ const surface=`
    if(kind==12.){lime=paint*.45;body*=.57;}
    paint*=1.+detail*(1.24*body+.28*coarse+.12*weather);
    paint=mix(paint,lime,clamp(joint*detail*.56,0.,.85));
+   // Porous mortar and plinths hold moisture longer than fired faces.
+   #ifdef YUN_CLIMATE
+    paint*=1.-ycRain.y*(.156*joint+.21*foot)*(1.-.7*up);
+   #endif
    paint*=mix(vec3(1.),vec3(.88,.819,.735),foot);
   }else if(kind==2.||kind==9.){
    // The winter garden already has an interior transmission matte.
@@ -259,6 +270,11 @@ const surface=`
    float gloss=.018+.049*sky;
    float roomLight=1.;
    #ifdef YUN_CLIMATE
+    vec3 reflection=reflect(-bayEye,face);
+    float grazing=clamp(1.-dot(face,bayEye),0.,1.);
+    float fresnel=grazing*grazing;fresnel*=fresnel*grazing;
+    vec3 street=vec3(0.);
+    float openView=1.;
     float ycRoom=yfBay.x;
     vec2 uv=yfBay.yz;
     float variation=fract(ycRoom*7.612);
@@ -276,28 +292,61 @@ const surface=`
      float reveal=header*(.59+.41*sill)*inset;
      float openSky=smoothstep(.14,.89,v+.17*coarse);
      glass*=vec3(.68,.72,.79)*(.84+.35*openSky);
+     // At this elevation an upright pane reflects down towards the street.
+     // Sample the surveyed sky obstruction halfway along that ray and at its
+     // foot. It belongs to the world, not to the UVs of each window bay.
+     if(yfLite<.5&&yfDistant<.5&&reflection.y<-.19){
+      vec3 span=reflection*min(44.,max(0.,bayWorld.y)/-reflection.y);
+      vec3 mid=bayWorld+.54*span,ground=bayWorld+span;
+      float canopy=textureLod(ycCanopy,vec3(ycUV(mid.xz),mid.y/12.),0.).r;
+      float cover=textureLod(ycCanopy,vec3(ycUV(ground.xz),.046),0.).r;
+      openView=1.-.84*smoothstep(.055,.632,max(canopy,.84*cover));
+      if(ycSky.y>.002){
+       vec4 passing=ycPassing(ground);
+       float pool=textureLod(ycDiffusers,vec3(ycUV(ground.xz),.043),0.).a;
+       street=(vec3(1.,.601,.26)*(.14*pool*(1.-passing.r))+
+          vec3(.23,.176,.116)*passing.g+vec3(.156,.009,.002)*passing.b)*ycSky.y;
+      }
+     }
      // The long sawtooth roof and curved atrium take broad reflections.
      // Classroom drapes only fit rectilinear, occupied rooms.
-     float curtain=0.,objects=0.;
+     float curtain=0.,objects=0.,foldLight=0.,ledge=0.;
      bool occupied=yfRecipe.y==2.||yfRecipe.y==6.||yfRecipe.y==9.||yfRecipe.y==0.;
      if(occupied){
       float edge=mix(u,1.-u,step(.5,variation));
-      float split=.085+.265*fract(ycRoom*13.51)+.08*(v-.53)*(v-.53);
-      float cloth=(1.-smoothstep(split-bayAA.x,split+bayAA.x,edge))*step(.39,ycRoom);
-      float fold=abs(fract(edge*12.6+coarse*.16)-.5)*2.;
-      float roll=step(.71,variation)*smoothstep(.62+.19*ycRoom-bayAA.y,.62+.19*ycRoom+bayAA.y,v);
-      curtain=max(roll*.86,cloth*(.72+.28*mix(fold,.5,smoothstep(.026,.065,bayAA.x))));
-      if(yfLite<.5){
-       // Shadow of books set near the desk. A single profile spans panes,
-       // stays behind the glazing and recedes when it becomes subpixel.
-       float sideU=mix(u,1.-u,step(.5,variation));
-       float at=sideU-.44-.28*fract(9.275*ycRoom);
-       float spine=floor(at*20.);
-       float book=(1.-smoothstep(.104-bayAA.x,.104+bayAA.x,abs(at)))*step(.25,variation);
-       float profile=.088+.09*fract(spine*.705+variation);
-       float shelf=.064+.052*variation;
-       float cutoff=shelf+profile*book;
-       objects=(1.-smoothstep(cutoff-bayAA.y,cutoff+bayAA.y,v))*(1.-smoothstep(.045,.14,bayAA.y));
+      float draw=fract(ycRoom*13.51);
+      float split=.085+.286*draw+.19*(v-.53)*(v-.53);
+      float cloth=(1.-smoothstep(split-bayAA.x,split+bayAA.x,edge))*step(.34,ycRoom);
+      float fold=abs(fract((edge-split)*10.4+coarse*.06)-.5)*2.;
+      float shadeEnd=.48+.33*draw;
+      float roll=step(.71,variation)*smoothstep(shadeEnd-bayAA.y,shadeEnd+bayAA.y,v);
+      foldLight=(fold-.5)*(1.-smoothstep(.027,.065,bayAA.x))*cloth*(1.-roll);
+      curtain=max(roll*.9,cloth*.85)+.39*foldLight;
+      if(yfLite<.5&&yfDistant<.5){
+       // The weighted bar ends the blind. Diffuse daylight can pass the
+       // cloth above it, but the hem and small objects are opaque.
+       float hem=step(.71,variation)*(1.-smoothstep(.013,.017+bayAA.y,abs(v-shadeEnd)));
+       // One sill per room. A few have a leaning folder against a short
+       // run of books. Filter vertical edges as well as tops, before the
+       // room dissolves into a single warm reflection at long range.
+       float shelf=.052+.066*fract(8.73*ycRoom);
+       float ink=1.-smoothstep(shelf-bayAA.y,shelf+bayAA.y,v);
+       float book=0.;
+       float desk=fract(ycRoom*23.714);
+       if(desk>.668){
+        float at=edge-(.387+.346*fract(9.275*ycRoom));
+        float y=v-shelf;
+        float w=.038+.043*draw;
+        vec3 x=vec3(at,at-w*1.15,at+w*1.03+.203*y);
+        vec3 top=vec3(.116+.072*draw,.086+.044*variation,.142+.063*variation);
+        vec3 strip=1.-smoothstep(w*vec3(.48,.67,.411)-bayAA.x,
+          w*vec3(.48,.67,.411)+bayAA.x,abs(x));
+        vec3 shape=strip*(1.-smoothstep(top-bayAA.y,top+bayAA.y,vec3(y)));
+        book=max(max(shape.x,shape.y),shape.z*step(.79,desk));
+       }
+       float fine=1.-smoothstep(.042,.103,max(bayAA.x,bayAA.y));
+       objects=max(.83*hem,max(.83*ink,.88*book))*fine;
+       ledge=(1.-smoothstep(.008,.013+bayAA.y,abs(v-shelf)))*(1.-book)*fine;
       }
      }else{
       // Soft internal transom shadows continue around the rounded corner.
@@ -308,10 +357,15 @@ const surface=`
      roomLight=reveal*(.54+.72*pool)*(1.-.44*curtain)*(1.-.76*objects);
      // Cloth catches a warm bounce by day. The outside glass still reflects
      // the overcast sky, even in an unlit classroom.
-     glass=mix(glass,vec3(.312,.307,.234),curtain*.47*(1.-ycSky.x));
-     glass*=reveal*(1.-.47*objects);
-     gloss=(.012+.078*openSky+.032*sky+.048*coarse)*reveal;
-     gloss*=.83+.52*side+.34*y;
+     vec3 fabric=mix(vec3(.297,.346,.345),vec3(.411,.348,.235),variation);
+     glass=mix(glass,fabric,curtain*.62*(1.-ycSky.x));
+     glass*=reveal*(1.-.64*objects);
+     sheen+=reveal*skyLight*(fabric*max(0.,.101*curtain+.096*foldLight)+vec3(.099,.081,.058)*ledge);
+     // A closed blind is behind the reflection. Past the frame a bright
+     // street returns more light than a covered passage or a dense tree.
+     gloss=max(.003,.034+.081*openSky+.024*coarse+.021*variation)*reveal;
+     gloss*=(.86+.42*y)*(.31+.97*openView)*(.86+7.3*fresnel);
+     street*=reveal*(.51+.49*openView);
      if(!occupied)gloss*=1.28;
      sheen+=vec3(.112,.071,.035)*roomLight*(.05+.36*circuit*variation)*(1.-ycSky.x);
     }else{
@@ -320,8 +374,9 @@ const surface=`
      gloss=(.014+sky*.056+stroke*.077+glint*.072)*(.80+.34*up+.175*side);
      if(clearPane>.5)lamp=(.084+smoothstep(.09,.24,ycRoom)*mix(.18,.817,variation))*(.933-.39*up);
     }
-    sheen+=vec3(.61,.9,1.)*gloss*within;
-    sheen*=1.-ycSky.x*.754;
+    sheen+=mix(vec3(.51,.674,.614),vec3(.61,.9,1.),openView)*gloss*within;
+    sheen*=1.-ycSky.x*.844;
+    sheen+=street*within;
     sheen+=paperLight*ycSky.y*lamp*roomLight*(.75+.25*within)*mix(1.,view*view*.82,clearPane);
     sheen+=vec3(1.,.511,.192)*gloss*(1.36*ycSky.z+ycSky.w)*within;
    #else
@@ -333,8 +388,9 @@ const surface=`
   }else if(kind==4.){
    float board=0.;
    if(yfRecipe.y==17.||yfRecipe.y==16.||yfRecipe.y==7.)board=yfBand(sheetCoord,.014,aa)*(1.-up);
-   paint*=1.+detail*((finishTex.g-.48)*.86+.20*coarse-.24*board);
+   paint*=1.+detail*((finishTex.g-.48)*.93+.20*coarse-.24*board);
    paint*=mix(vec3(1.),vec3(1.115,.982,.874),.70*yfTune.w);
+   paint*=mix(vec3(1.),vec3(.867,.823,.768),foot);
   }else if(kind==6.||kind==13.){
    float crest=0.,valley=0.,course=0.;
    float redTile=step(12.5,kind);
@@ -345,11 +401,20 @@ const surface=`
     valley=yfBand(yfFace.x-.157,.095,tileAA.x)*visible.x*slope;
     course=yfBand(yfFace.z-.08,.045,tileAA.y)*visible.y*slope;
    }
-   float ribs=(.192*crest-.168*valley-.166*course)*mix(.54,1.22,yfDistant)*(1.-.28*redTile);
-   paint*=1.+detail*(.27*weather+.23*coarse+ribs);
+   float ribs=(.12*crest-.194*valley-.212*course)*mix(.54,1.22,yfDistant)*(1.-.28*redTile);
+   // The cadence follows the actual hip and taper of the tile field.
+   // Fade the fired variation before a row is smaller than a pixel.
+   float fired=0.;
+   if(kind==6.||yfDistant>.5){
+    vec2 tile=floor(yfFace.xz+vec2(.5,-.08));
+    fired=(fract(dot(tile,vec2(.61803,.34771))+yfRecipe.z)-.5)*
+      (1.-smoothstep(.16,.43,max(tileAA.x,tileAA.y)))*top;
+   }
+   paint*=1.+detail*(.27*weather+.21*coarse+.133*fired+ribs);
    paint*=mix(vec3(.903,1.047,1.091),vec3(1.085,.987,.927),redTile);
-   sheen+=mix(vec3(.015,.029,.043),vec3(.027,.011,.006),redTile)*up*up*
-          (.49+.85*crest+clamp(2.*coarse+.22,0.,.79))*shade;
+   sheen+=mix(vec3(.012,.023,.034),vec3(.019,.009,.006),redTile)*top*top*
+          (.51+.61*crest+clamp(1.7*coarse+.22,0.,.79))*shelter*skyLight;
+   key=vec3(.044,.052,.056)*(.68+.74*crest-.24*valley-.29*course)*top;
   }else if(kind==14.){
    float hem=yfBand(sheetCoord,.038,aa);
    paint*=1.+detail*(.10*weather+.21*(finishTex.g-.5)-.151*hem);
@@ -361,14 +426,30 @@ const surface=`
      folded-=.533*yfBand(overlap,.009,lapAA)*(1.-smoothstep(.11,.26,lapAA));
     }
    }
-   float metal=clamp(up*.78+.12*side,.0,1.);
+   float metal=clamp(top*.78+.12*side,.0,1.);
    float brass=step(paint.b*1.4,paint.r);
    paint*=1.+detail*(.27*weather+.21*coarse+.216*folded);
-   sheen+=mix(vec3(.017,.035,.044),vec3(.074,.038,.009),brass)*metal*(.68+1.72*coarse+.36*folded)*shade;
+   vec3 alloy=mix(vec3(.017,.035,.044),vec3(.074,.038,.009),brass);
+   sheen+=alloy*metal*max(.02,.68+1.72*coarse+.36*folded)*shelter*skyLight;
+   key=(mix(vec3(.073,.086,.093),vec3(.127,.079,.032),brass))*(1.+.38*folded);
   }else{
    // Limestone, painted plaster and canvas. Leave tiny coloured props legible.
    float rough=kind==5.?.34:.16;
    paint*=1.+detail*(rough*weather+.23*coarse);
+  }
+  // A porous plinth takes rain splash and retains a narrow irregular tide
+  // mark. Work in fitted metres so a tall tower and a low shop agree at
+  // their shared kerb. Do not stain glazing, signs or upward-facing treads.
+  if(p.y<.57&&up<.44&&(brick||kind==4.||kind==5.||(kind==0.&&grey>.19))){
+   float cap=.116+.13*coarse+.063*weather;
+   float base=1.-smoothstep(cap-.062,cap+.071,p.y);
+   float splash=1.-smoothstep(.02,.423+.195*coarse,p.y);
+   float wet=0.;
+   #ifdef YUN_CLIMATE
+    wet=ycRain.y;
+   #endif
+   paint*=1.-detail*(vec3(.157,.136,.102)*base+vec3(.061,.071,.088)*splash+
+      vec3(.144,.121,.084)*(wet*splash));
   }
   #ifdef YUN_CLIMATE
    // Traditional timber has separate paper panels and red lanterns. Leave
@@ -387,24 +468,37 @@ const surface=`
      sheen+=vec3(.238,.079,.013)*ycSky.y*(1.-.61*up);
    }
    if(kind!=2.&&kind!=9.&&ycRain.y>0.){
-    float exposed=ycRain.y*up*up;
+    float exposed=ycRain.y*top*top*shelter;
     paint*=1.-exposed*.157;
-    sheen+=exposed*vec3(.027,.045,.064)*(.93+coarse)*(.96-.745*ycSky.x);
+    sheen+=exposed*vec3(.027,.045,.064)*(.93+coarse)*skyLight;
+    key+=vec3(.089,.099,.114)*exposed;
    }
   #endif
   return max(vec3(0.),paint*shade);
  }
 `
 // Retain the existing crop around the visitor, sRGB conversion and luminous accents.
-// The foliage path is deliberately identical to the original even inside a planter.
+// Identical leaf response for street trees and planters in the fitted GLBs.
 const tint=`
- vec3 yfSheen=vec3(0.);
+ vec3 yfSheen=vec3(0.),yfKey=vec3(0.);
  float yfKind=floor(bayKind+.5);
  if(yfKind==7.||yfKind==8.){
-  if(yfKind==7.)pigment*=vec3(.957,1.032,.951)*(.98+.051*paper(bayWorld.xz*4.));
+  if(yfKind==7.)pigment*=vec3(.957,1.032,.951)*(.84+.193*bayAO);
   diffuseColor.rgb*=pigment*(.25+.81*bayAO);
  }else{
-  diffuseColor.rgb*=yfSurface(pigment,yfKind,yfSheen);
+  diffuseColor.rgb*=yfSurface(pigment,yfKind,inverseTransformDirection(normal,viewMatrix),yfSheen,yfKey);
+ }
+`
+// Gloss follows the same sun visibility as the diffuse pass. There is no
+// second shadow lookup, light or material pass, even under a moving cloud.
+const specular=`
+ if(ycIncident>.001&&yfKey.r>.0){
+  vec3 f=inverseTransformDirection(normal,viewMatrix);
+  float nl=max(.0,dot(f,ycSunDir));
+  float lobe=max(.0,dot(f,normalize(ycSunDir+bayEye)));
+  lobe*=lobe;lobe*=lobe;lobe*=lobe;lobe*=lobe;
+  vec3 tintSun=mix(vec3(1.,.941,.811),vec3(1.,.523,.255),max(ycSky.z,ycSky.w));
+  yfSheen+=yfKey*tintSun*ycIncident*nl*(.087+.913*lobe);
  }
 `
 function apply(body,asset){
@@ -414,23 +508,25 @@ function apply(body,asset){
  const base=m.onBeforeCompile,cacheKey=m.customProgramCacheKey(),uniforms=resources(asset,b)
  B.Climate?.panes(asset.geometry,b.id)
  const start=/float\s+ao\s*=\s*bayAO\s*;[\s\S]*?diffuseColor\.rgb\s*\*=\s*pigment\s*\*\s*\(\.25\s*\+\s*\.81\s*\*\s*ao\)\s*;/
- const project='#include <project_vertex>',opaque='#include <opaque_fragment>',main='void main() {'
+ const project='#include <project_vertex>',opaque='#include <opaque_fragment>',main='void main() {',lambert='#include <lights_lambert_fragment>'
  m.onBeforeCompile=function(s,renderer){
   base.call(this,s,renderer)
   const vs=s.vertexShader,fs=s.fragmentShader
-  if(!start.test(fs)||!vs.includes(project)||!fs.includes(opaque)||!fs.includes(main)){
+  if(!start.test(fs)||!vs.includes(project)||!fs.includes(opaque)||!fs.includes(main)||!fs.includes(lambert)){
    faults.set(key,'shader anchors changed');return
   }
   Object.assign(s.uniforms,uniforms)
   s.vertexShader=shared+'uniform vec4 yfFrame;\n'+vs.replace(project,vertex+project)
-  s.fragmentShader=shared+fs.replace(main,surface+main).replace(start,tint).replace(opaque,'outgoingLight+=yfSheen;\n'+opaque)
+  const direct=fs.includes('float ycIncident')&&fs.includes('uniform vec3 ycSunDir')?specular:''
+  s.fragmentShader=shared+fs.replace(main,surface+main).replace(start,'').replace(lambert,tint+lambert)
+   .replace(opaque,direct+'outgoingLight+=yfSheen;\n'+opaque)
   if(B.Climate){
    s.vertexShader='attribute vec2 ycPane; varying vec3 yfBay;\n'+s.vertexShader.replace(project,
     'float yfPair=floor(ycPane.y*255.+.5); yfBay=vec3(ycPane.x,floor(yfPair*.0625)/15.,mod(yfPair,16.)/15.);\n'+project)
    s.fragmentShader='varying vec3 yfBay;\n'+s.fragmentShader
   }
  }
- m.customProgramCacheKey=()=>cacheKey+'-bay-finish-4'
+ m.customProgramCacheKey=()=>cacheKey+'-bay-finish-5'
  applied.add(m);return true
 }
 B.Finish={apply,receive,set,lite,faults,ready:()=>Promise.all(waiting.values()).then(()=>faults.size===0)}

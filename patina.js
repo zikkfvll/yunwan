@@ -10,9 +10,9 @@ const {min,max,abs,floor,ceil,round,sin,cos}=Math
 const clamp=x=>max(0,min(1,x))
 const smooth=(a,b,x)=>{const t=clamp((x-a)/(b-a));return t*t*(3-2*t)}
 const faults=new Set(),hooks=new Map(),lights=[]
-const sun={value:new T.Vector4()},region={value:new T.Vector4()},mask={value:null}
+const sun={value:new T.Vector4()},region={value:new T.Matrix3()},mask={value:null}
 const lightPars='uniform vec4 ypSun;\n'
-const receive=lightPars+'uniform sampler2D ypInk;\nuniform vec4 ypRegion;\n'
+const receive=lightPars+'uniform sampler2D ypInk;\nuniform mat3 ypRegion;\n'
 const endLight='#include <lights_fragment_end>',lambert='#include <lights_lambert_fragment>'
 let view,finishBase,finishHook,finishSettings,lastTune=-1
 const wheels={value:new T.Vector4(999,999,999,999)},roadInk={value:0}
@@ -32,7 +32,7 @@ function layer(m,kind,patch){
    s.uniforms.ypInk=mask;s.uniforms.ypRegion=region
   }
  }
- const program=()=>key+'-bay-patina-1-'+kind
+ const program=()=>key+'-bay-patina-3-'+kind
  hooks.set(m,{before,cache,compile,program})
  m.onBeforeCompile=compile;m.customProgramCacheKey=program;m.needsUpdate=true
 }
@@ -52,56 +52,87 @@ const stone=`
  vec2 ypLip=1.-smoothstep(vec2(.033)-ypAA,vec2(.033)+ypAA,ypSide);
  vec2 ypCover=ypFine*min(vec2(1.),.037/ypAA);
  float grout=.397*max(ypCover.x*ypJoint.x,ypCover.y*ypJoint.y);
- float bevel=.318*ypSun.w*dot(ypCover*max(ypLip-ypJoint,vec2(0.)),abs(ypSun.xy));
+ float bevel=.327*dot(ypCover*max(ypLip-ypJoint,vec2(0.)),abs(ypSun.xy));
+ // Convert the surveyed edge gradient back into metres on the ground.
+ // The bevel then follows curved kerbs as well as the straight runs.
+ vec2 tx=dFdx(v),ty=dFdy(v),ds=vec2(dFdx(setback),dFdy(setback));
+ vec2 grad=vec2(ty.y*ds.x-tx.y*ds.y,tx.x*ds.y-ty.x*ds.x);
+ float along=dot(grad,ypSun.xy)*inversesqrt(max(1.e-9,dot(grad,grad)));
+ float toward=-sign((tx.x*ty.y-ty.x*tx.y)*setback)*along;
+ float trim=1.-smoothstep(.019,.068+pixel,abs(abs(setback)-.074));
+ bevel+=.273*max(0.,toward)*trim*localDetail;
  float speck=grain(floor(v*55.));
  float wet=fb(v*1.84);
  diffuseColor.rgb*=.919+.233*(randomColor-.5)*(.59+.41*ypFine)+wet*.058+
-    .083*fb(v*.42)+.043*(speck-.5)*ypFine-grout+bevel;
+    .083*fb(v*.42)+.043*(speck-.5)*ypFine-grout;
  diffuseColor.rgb*=vec3(1.036,1.007,.947)+vec3(.039,.013,-.043)*(randomColor-.5)*ypFine;
 `
-const contact=`
- if(ypRegion.w>.001){
-  vec2 ypUV=(groundPosition.xz-ypRegion.xy)*ypRegion.z+.5;
-  float ypShape=texture2D(ypInk,ypUV).r;
-  reflectedLight.directDiffuse*=1.-ypRegion.w*ypShape;
- }
-`
+// Filter only the unoccluded sunlight, before the chamfer and reflection
+// read the incident energy. The sky, other lamps and headlamps are separate.
+// Matrix columns encode metres to texels in the fixed camera's ground basis.
+function sunlight(fs,point,gate=''){
+ const at='/* ycSolarReceiver */'
+ if(!fs.includes(at))return
+ return receive+fs.replace(at,`
+  if(ypRegion[2].z>.001${gate}){
+   vec3 ypUV=ypRegion*vec3(${point}.xz,1.);
+   directLight.color*=1.-ypUV.z*textureLod(ypInk,ypUV.xy,0.).r;
+  }`)
+}
 function land(fs){
  if(!fs.includes('vec3 fields=')||!fs.includes(endLight)||!fs.includes(lambert))return
  const paver=fs.includes('vec2 face='),lawn=fs.includes('float growth=')
+ let edgeLight=''
  if(paver){
   const start=fs.indexOf('face.x+=mod('),end=fs.indexOf('diffuseColor.rgb*=1.-.465*fields.r',start)
   if(start<0||end<0)return
   fs=fs.slice(0,start)+stone+fs.slice(end)
+  // A chamfer catches only unobstructed sun. Applying a bright stripe to
+  // albedo also brightened it beneath awnings, tree shadows and at night.
+  fs=fs.replace('(.179*(rim-inset)-.303*inset)','(.046*(rim-inset)-.302*inset)')
+  const direct=fs.includes('float ycIncident')?'ycIncident':'ypSun.w'
+  edgeLight=`
+   reflectedLight.directDiffuse+=diffuseColor.rgb*(bevel*${direct})*vec3(.93,.884,.786);
+  `
  }else if(!lawn){
   fs=fs.replace('detail*(speck-.5)*.159','detail*(speck-.5)*.092')
  }
  const paint=lawn?`
     float ypGrass=dot(diffuseColor.rgb,vec3(.213,.715,.072));
     diffuseColor.rgb=mix(diffuseColor.rgb,vec3(ypGrass),.09*ypSun.z);
-    diffuseColor.rgb*=mix(vec3(1.),vec3(.951,.859,.83),ypSun.z);`
+    diffuseColor.rgb*=mix(vec3(1.),vec3(.951,.859,.83),ypSun.z);
+    // Shorter, rubbed grass gives way to soil next to thresholds and roots.
+    float ypBare=smoothstep(.34,.971,max(fields.r,.907*fields.b)+.24*(blades-.48));
+    diffuseColor.rgb*=mix(vec3(1.),vec3(1.21,.833,.688),ypBare*localDetail);
+    diffuseColor.rgb*=1.+.167*(small-.5)*ypBare*localDetail;`
  :paver?`
-    diffuseColor.rgb*=mix(vec3(1.),vec3(1.051,.991,.916),ypSun.z);`
+    diffuseColor.rgb*=mix(vec3(1.),vec3(1.051,.991,.916),ypSun.z);
+    // The seat of a wall is sheltered from wear. Existing dirt collects
+    // in joints and beneath the curb lip first, not in the walking line.
+    float ypToe=smoothstep(.326,.957,fields.r+.16*(wet-.5));
+    float ypSediment=localDetail*max(ypToe,trim*(.35+.22*wet))*(.43+grout);
+    diffuseColor.rgb*=1.-vec3(.225,.257,.312)*ypSediment;
+    #ifdef YUN_CLIMATE
+     diffuseColor.rgb*=1.-ycRain.y*(.127*grout+.168*ypSediment);
+    #endif`
  :`diffuseColor.rgb*=mix(vec3(1.),vec3(.983,.964,.931),ypSun.z);`
  // The field's red and blue channels are surveyed wall and planting distances.
- return receive+fs.replace(lambert,paint+`
+ return sunlight(fs.replace(lambert,paint+`
    float ypShelter=max(fields.r*.215,fields.b*.209);
    diffuseColor.rgb*=1.-ypShelter*(.66+.34*ypSun.z);
-   `+lambert).replace(endLight,endLight+contact)
+   `+lambert).replace(endLight,endLight+edgeLight),'groundPosition')
 }
 function bridge(fs){
  if(!fs.includes('varying vec3 ycAt;')||!fs.includes(endLight))return
  // The deck shares its material with railings. Receive at deck height only.
- return receive+fs.replace(endLight,endLight+contact
-   .replace('ypRegion.w>.001','ypRegion.w>.001 && abs(ycAt.y)<.0035')
-   .replace('groundPosition.xz','ycAt.xz').replace('texture2D(ypInk,ypUV)','textureLod(ypInk,ypUV,0.)'))
+ return sunlight(fs,'ycAt',' && abs(ycAt.y)<.0035')
 }
 // At each access road the tarmac is coplanar with the city. Once on a
 // slope the actual cyclist silhouette is rendered by the moving sun map.
 function foothill(fs){
  if(!fs.includes('varying vec3 ljWorld;')||!fs.includes(endLight))return
  // Unlike a floating quad, this projects onto the road triangles themselves.
- return receive+'uniform vec4 ypWheels; uniform float ypTyre;\n'+fs.replace('#include <opaque_fragment>',`
+ return sunlight('uniform vec4 ypWheels; uniform float ypTyre;\n'+fs.replace('#include <opaque_fragment>',`
    if(ypTyre>.001){
     vec2 axis=ypWheels.zw-ypWheels.xy;
     vec2 forward=axis/max(length(axis),.01);
@@ -112,9 +143,7 @@ function foothill(fs){
     float wheel=side*side*93.+d*d*17.;
     outgoingLight*=1.-ypTyre*(1.-smoothstep(.02,1.28,wheel));
    }
-   #include <opaque_fragment>`).replace(endLight,endLight+contact
-   .replace('ypRegion.w>.001','ypRegion.w>.001 && abs(ljWorld.y)<.004')
-   .replace('groundPosition.xz','ljWorld.xz').replace('texture2D(ypInk,ypUV)','textureLod(ypInk,ypUV,0.)'))
+   #include <opaque_fragment>`),'ljWorld',' && abs(ljWorld.y)<.004')
 }
 function water(fs){
  const body='lagoon*=1.-nearMask;',shine='float lacquer=',flecks='float fleck='
@@ -181,20 +210,20 @@ function tuneFinish(daylight){
 
 // Small single-channel coverage map around the walker. Project the live limb
 // endpoints and vehicle profiles onto the street. Union coverage at each joint.
-let bytes,N=0,scale,ox,oz,dx,dz,pen
+let bytes,N=0,H=0,scale,ox,oz,dx,dz,pen,rx,rz
 const a=new T.Vector3(),b=new T.Vector3(),h=new T.Vector3(),k=new T.Vector3(),joint=new T.Vector3()
-function allocate(n){
- if(n===N)return
- N=n;bytes=new Uint8Array(n*n)
- const tex=new T.DataTexture(bytes,n,n,T.RedFormat)
+function allocate(w,h){
+ if(w===N&&h===H)return
+ N=w;H=h;bytes=new Uint8Array(w*h)
+ const tex=new T.DataTexture(bytes,w,h,T.RedFormat)
  tex.name='Bay.Patina';tex.magFilter=tex.minFilter=T.LinearFilter
- tex.generateMipmaps=false;tex.unpackAlignment=1
+ tex.generateMipmaps=false;tex.unpackAlignment=1;tex.needsUpdate=true
  mask.value?.dispose();mask.value=tex
 }
 // Leave the outside texel zero; clamp-to-edge then returns zero off the map.
 function stroke(x,z,u,v,r,amount){
  const q=r+pen,l=max(1,floor(min(x,u)-q)),t=max(1,floor(min(z,v)-q))
- const right=min(N-2,ceil(max(x,u)+q)),bottom=min(N-2,ceil(max(z,v)+q))
+ const right=min(N-2,ceil(max(x,u)+q)),bottom=min(H-2,ceil(max(z,v)+q))
  const sx=u-x,sz=v-z,inv=1/max(.0001,sx*sx+sz*sz),inner=max(0,r-pen)
  const q2=q*q,slope=amount/max(.01,q2-inner*inner)
  for(let j=t;j<=bottom;j++){
@@ -229,18 +258,23 @@ function line(p,q,r,opacity){
 function project(out,pos,root){
  out.copy(pos).multiply(root.scale).applyQuaternion(root.quaternion).add(root.position)
  if(record)return out
- out.x=(out.x+out.y*dx)*scale-ox
- out.z=(out.z+out.y*dz)*scale-oz
+ return place(out,out.x,out.y,out.z)
+}
+function place(out,x,y,z){
+ x+=dx*y;z+=dz*y
+ out.x=(rx*x+rz*z)*scale-ox
+ out.z=(rx*z-rz*x)*scale-oz
  return out
 }
 function fade(o,height,radius){
  if(record)return 1
- const pos=o.position,x=pos.x-region.value.x,z=pos.z-region.value.y
- const y=height+pos.y
- // Fade the entire caster before either end of its projected span can be
- // clipped. At sunrise, a head may project eight units away from its feet.
- const extent=max(abs(x),abs(z),abs(x+dx*y),abs(z+dz*y))
- return smooth(0,2.7,.5*N/scale-radius-extent)
+ const p=o.position,y=height+max(0,p.y)
+ const x=(rx*p.x+rz*p.z)*scale-ox,z=(rx*p.z-rz*p.x)*scale-oz
+ const u=x+(rx*dx+rz*dz)*y*scale,v=z+(rx*dz-rz*dx)*y*scale
+ // Only reject the whole swept volume. A walker outside the frame can
+ // still cast a long shadow into the shot, especially at dawn and sunset.
+ const pad=radius*scale+pen
+ return max(x,u)<-pad||min(x,u)>N+pad||max(z,v)<-pad||min(z,v)>H+pad?0:1
 }
 function upper(out,pos,c,hip){
  out.copy(pos).applyQuaternion(c.chest.quaternion).add(c.chest.position)
@@ -367,37 +401,74 @@ function ride(p){
   }
  }
 }
+const points=Array.from({length:96},()=>({x:0,z:0,r:0})),edges=Array.from({length:96},()=>({x:0,z:0,w:0}))
 function vehicle(c){
- if(!c.root?.visible)return
- const weight=fade(c.root,c.h,c.L+.58)
- if(weight<=0)return
- const x=c.x*scale-ox,z=c.z*scale-oz,ux=sin(c.a),uz=cos(c.a)
- const w=c.w*scale,length=(c.L-.25)*scale,ink=weight*242
- for(let j=0;j<=4;j++){
-  const f=j*.25,y=(.34+(c.h-.34)*f)*scale
-  const cx=x+dx*y,cz=z+dz*y
-  const half=length-(c.kind==='cab'?f*f*.73*scale:0)
-  const radius=w*(1.-.16*f)
-  const end=max(0,half-.62*radius)
-  stroke(cx-ux*end,cz-uz*end,cx+ux*end,cz+uz*end,radius,ink)
+ if(!c.root?.visible||!fade(c.root,c.h,c.L+.58))return
+ const climate=B.Climate,hull=climate.hullFor(c),m=hull.length/3
+ let ax=Infinity,bx=-Infinity,az=Infinity,bz=-Infinity,start=0
+ for(let j=0,t=0;j<m;j++,t+=3){
+  const y=hull[t+1],p=place(points[j],c.x+c.v*hull[t]+c.u*hull[t+2],y,c.z-c.u*hull[t]+c.v*hull[t+2])
+  p.r=pen+scale*y*.016
+  if(p.x<points[start].x||p.x===points[start].x&&p.z<points[start].z)start=j
+  ax=min(ax,p.x-p.r);bx=max(bx,p.x+p.r);az=min(az,p.z-p.r);bz=max(bz,p.z+p.r)
+ }
+ const left=max(1,ceil(ax)),right=min(N-2,floor(bx)),top=max(1,ceil(az)),bottom=min(H-2,floor(bz))
+ if(left<=right&&top<=bottom){
+  const n=climate.hullEdges(points,edges,start,m)
+  // Fill the fully covered interval in one operation, evaluating the
+  // soft boundary only where a silhouette crosses the scanline.
+  if(n>=3)for(let j=top;j<=bottom;j++){
+   let l=left,r=right,lo=left,hi=right
+   for(let i=0;i<n&&l<=r;i++){
+    const e=edges[i],cut=-j*e.z-e.w
+    if(e.x>1e-6){l=max(l,ceil((cut-1)/e.x));lo=max(lo,ceil((cut+1)/e.x))}
+    else if(e.x< -1e-6){r=min(r,floor((cut-1)/e.x));hi=min(hi,floor((cut+1)/e.x))}
+    else if(cut>1)r=-1
+    else if(cut> -1)hi=-1
+   }
+   if(l>r)continue
+   if(lo<=hi)bytes.fill(255,j*N+lo,j*N+hi+1)
+   for(let i=l;i<=r;i++){
+    if(i>=lo&&i<=hi){i=hi;continue}
+    let amount=1
+    for(let t=0;t<n;t++){
+     const e=edges[t]
+     amount=min(amount,e.x*i+e.z*j+e.w)
+    }
+    const at=j*N+i
+    bytes[at]=max(bytes[at],255*smooth(-1,1,amount))
+   }
+  }
+ }
+ // A thin tyre meets the road before the bottom of the bodywork.
+ for(const w of c.wheels){
+  const x=c.x+c.v*w.x+c.u*w.z,z=c.z-c.u*w.x+c.v*w.z
+  place(a,x,.069,z);place(b,x,c.r*1.81,z)
+  stroke(a.x,a.z,b.x,b.z,.166*scale,248)
  }
 }
 function coverage(p){
+ const span=max(view.w,view.h),reg=region.value
+ const weight=(1-smooth(64,116,span))*(B.state.opening?smooth(.924,.996,B.state.progress):1)
+ if(!p||weight<=0||sun.value.w<=0||!view.eye||!view.right||!view.camera){
+  if(!mask.value)allocate(2,2)
+  reg.elements[8]=0
+  return
+ }
  const low=B.settings.quality==='low'||B.settings.quality==='auto'&&view.quality===0
- allocate(low?160:view.mobile?256:384)
- const span=max(view.w,view.h)
- const weight=(1-smooth(56,102,span))*sun.value.w*
-   (B.state.opening?smooth(.924,.996,B.state.progress):1)
- const reg=region.value
- if(!p||weight<=0){reg.w=0;return}
- scale=low?7:view.mobile?9:10
- pen=.45+.034*scale
+ const pitch=view.eye.y,depth=view.h/pitch,ratio=view.w/depth
+ // The same view can change size on every zoom frame. Base the allocation
+ // only on the aspect ratio, not the zoom, and leave an empty guard band.
+ const n=low?288:view.mobile?480:512
+ allocate(min(n,16*ceil((n*ratio-.001)/16)),min(n,16*ceil((n/ratio-.001)/16)))
+ scale=min(low?9:17,(N-7)/view.w,(H-7)/depth)
+ pen=.48+.023*scale
+ rx=view.right.x;rz=view.right.z
  const mid=view.mid||p
- // Snap world texels rather than the actor. A moving camera cannot shift the
- // pattern underneath stationary objects. Teleports rebuild it immediately.
- const cx=round((mid.x+dx*1.6)*scale),cz=round((mid.z+dz*1.6)*scale)
- ox=cx-N*.5+.5;oz=cz-N*.5+.5
- reg.set(cx/scale,cz/scale,scale/N,weight*.875)
+ const offset=view.planeShift?.()??(-(view.camera.top+view.camera.bottom)*.5-(view.focus?.y||0)*Math.hypot(view.eye.x,view.eye.z))/pitch
+ const cx=round((rx*mid.x+rz*mid.z)*scale),cz=round((rx*mid.z-rz*mid.x+offset)*scale)
+ ox=cx-N*.5+.5;oz=cz-H*.5+.5
+ reg.set(rx*scale/N,rz*scale/N,.5-cx/N,-rz*scale/H,rx*scale/H,.5-cz/H,0,0,weight*.96)
  bytes.fill(0)
  if(!view.sun.castShadow||!B.Outing?.riding&&B.Outing?.active!=='top'){person(p.body);ride(p)}
  const pets=B.Life?.landmarks
@@ -459,7 +530,7 @@ function dispose(){
   m.needsUpdate=true
  }
  hooks.clear();mask.value?.dispose();mask.value=null;bytes=null;N=0;view=null
- finishBase=finishHook=finishSettings=null;lastTune=-1;region.value.w=0
+ finishBase=finishHook=finishSettings=null;lastTune=-1;region.value.elements[8]=0
 }
 B.Patina={init,update,dispose,faults,segments}
 })()

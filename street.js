@@ -13,13 +13,15 @@ function item(c,id,x,z,fn,y=0,a=0,cast=true){
 function orient(c){
  return [['#315846','#55783c','#7b9648','#92ae4e','#c2ce68'],['#377554','#629353','#719f52','#9fc05c','#c0ce6a'],['#6e673d','#889041','#a59941','#c7a74d','#b5934f'],['#395e44','#497e55','#6d9457','#8cb173','#b9c56c']][c]
 }
-function earth(){
+function* earth(){
+ let budget=0
  const tiles=new Map(),obtain=(x,z,c)=>{
   const key=[floor(x/14),floor(z/14),c].join('/')
   if(!tiles.has(key)){const m=new Model('岸草 '+key);m.paint=sheet;tiles.set(key,[m,c])}
   return tiles.get(key)[0]
  }
  for(const [x,z,c] of garden.grasses){
+   if(++budget%400===0)yield
    const m=obtain(x,z,c),a=R()*PI*2,k=R()*.67+.21,ink=orient(c),t=choose(ink.slice(1))
    if(Bay.Shuttle?.reserve?.(x,z,.21)){for(let j=0;j<6;j++)R();continue}
    for(let i=0;i<5;i++){
@@ -29,6 +31,7 @@ function earth(){
    if(R()<.08)m.gem(x,.039,z,.092,.065,.12,'#99946d',0,[.3,a,.1])
  }
  for(const [c,x,z,r,n] of garden.beds){
+  if(++budget%124===0)yield
   const m=obtain(x,z,c),ink=orient(c),a=R()*6.28
   // Consume exactly the same seeded values when leaving room for
   // a footbridge. Flower colours on the other islands stay put.
@@ -62,6 +65,7 @@ function earth(){
  }
  // Articulated clusters have no individual shadow-map passes. The contact field is in the paving shader.
  for(const [m,c] of tiles.values()){
+  if(++budget%26===0)yield
   const g=m.finish(false);towns[c].add(g);const s=g.children[0]?.geometry?.boundingSphere
   if(s)groups.push([g,s.center.x,s.center.z,s.radius])
  }
@@ -87,13 +91,92 @@ function orchard(){
      m.gem(x,.146,z,.522,.43,.351,'#87896f',1,[.1,R()*3,.1])
      for(let j=0;j<7;j++)m.gem(x+.387*cos(j),.21+R()*.169,z+.264*sin(j),.13,.24,.118,choose(orient(0)),0,[.55,R()*3,.44])
    }
-   for(let j=0;j<7;j++){
-     let d=.75+j*.09
-     for(let i=0;i<12;i++){
-      const x=-29.22+i*.721,z=59.4-.69*j+.3*sin(i*.336),h=.36+.177*j
-      m.gem(x,h*.54-.171,z,.6,h*.73,.683,'#66823d',1)
-      m.gem(x+.123,h-.095,z-.075,.547,.257,.466,choose(['#63883f','#79963c','#6e9b43','#759a4d']),1,[.12,j,.21])
+   // A clipped tea hedge has older, denser sides and a loose spring flush.
+   // Keep the original two hulls and their seed stream. A few top faces
+   // split around an interior point, so the paired leaves catch the light
+   // without widening the hedge or changing its baked shadow silhouette.
+   const bed=m.buckets.get(m.paint),sprig=rng(81943)
+   const {p,n,c,i:indices}=bed
+   // The two hulls share a topology. Weld duplicate points once, then
+   // keep distinct facets only for overlapping pairs of new leaves.
+   const palette=['#63883f','#79963c','#6e9b43','#759a4d'].map(hex=>new T.Color(hex))
+   const hedge=new T.Color('#66823d')
+   const source=[],faces=[]
+   function form(rx,ry,rz,angles){
+    const unit=new Model()
+    unit.gem(0,0,0,rx,ry,rz,hedge,1,angles)
+    const shape=unit.buckets.get(unit.paint)
+    if(!faces.length){
+     const seen=new Map(),a=shape.p
+     for(let k=0;k<a.length;k+=3){
+      const key=a[k]+'/'+a[k+1]+'/'+a[k+2]
+      if(!seen.has(key)){seen.set(key,source.length);source.push(k)}
+      faces.push(seen.get(key))
      }
+    }
+    return shape
+   }
+   function flush(shape,x,y,z,ink,crown){
+    const a=shape.p,b=shape.n,begin=indices.length,base=p.length/3
+    const red=.563*ink.r+.067,lime=.563*ink.g+.135,blue=.563*ink.b+.033
+    // Flatten along each clipped row. Older leaves wrap around the sides.
+    for(const q of source){
+     const up=b[q+1],tint=(crown?.658:.544)+.209*up+.311*(sprig()-.5)
+     const nx=b[q]*(up>0?.24:.61)+.354*(sprig()-.5),ny=up+.195,nz=b[q+2]*.69+.433*(sprig()-.5)
+     const f=1/Math.sqrt(nx*nx+ny*ny+nz*nz)
+     p.push(a[q]+x,a[q+1]+y,a[q+2]+z)
+     n.push(nx*f,ny*f,nz*f)
+     c.push(red*tint,lime*tint,blue*tint)
+    }
+    for(const v of faces)indices.push(base+v)
+    const end=indices.length
+    for(let t=begin;t<end;t+=3){
+     const a=indices[t]*3,b=indices[t+1]*3,d=indices[t+2]*3
+     const up=(n[a+1]+n[b+1]+n[d+1])/3
+     if(up<.305||sprig()>(crown?.274:.122))continue
+     const k=p[a+1]<=min(p[b+1],p[d+1])?0:p[b+1]<p[d+1]?1:2
+     const u=indices[t+k]*3,v=indices[t+(k+1)%3]*3,w=indices[t+(k+2)%3]*3
+     const focus=.534+.156*sprig(),left=(1-focus)*(.319+.362*sprig()),right=1-focus-left,e=p.length
+     for(let q=0;q<3;q++){
+      p.push(focus*p[u+q]+left*p[v+q]+right*p[w+q])
+      n.push(n[u+q]);c.push(c[u+q]*.814)
+     }
+     indices[t+k]=e/3
+     // The original base point now belongs to both shoots. Keep it
+     // darker, with the fold and the two distal tips facing the sky.
+     const first=p.length/3,green=sprig(),one=.846+.264*green,two=.48+.353*green
+     for(const q of [v,e,w]){
+      const gain=q===e?.817:1.058*(q===v?one:two)
+      p.push(p[q],p[q+1],p[q+2])
+      n.push(n[q],n[q+1],n[q+2])
+      c.push(.337*gain,.516*gain,.109*gain)
+     }
+     indices.push(u/3,first,first+1,u/3,first+1,first+2)
+    }
+    // A clipped shoulder can meet a downward-facing facet. Correct only
+    // normals that have crossed its plane; keep the original shoot layout.
+    for(let t=begin;t<indices.length;t+=3){
+     const u=indices[t]*3,v=indices[t+1]*3,w=indices[t+2]*3
+     const ax=p[v]-p[u],ay=p[v+1]-p[u+1],az=p[v+2]-p[u+2]
+     const bx=p[w]-p[u],by=p[w+1]-p[u+1],bz=p[w+2]-p[u+2]
+     const dx=ay*bz-az*by,dy=az*bx-ax*bz,dz=ax*by-ay*bx
+     for(let j=t;j<t+3;j++){
+      const q=indices[j]*3
+      if(n[q]*dx+n[q+1]*dy+n[q+2]*dz>=0)continue
+      const f=.625/Math.sqrt(dx*dx+dy*dy+dz*dz)
+      const x=n[q]+f*dx,y=n[q+1]+f*dy,z=n[q+2]+f*dz
+      const k=1/Math.sqrt(x*x+y*y+z*z)
+      n[q]=x*k;n[q+1]=y*k;n[q+2]=z*k
+     }
+    }
+   }
+   for(let j=0;j<7;j++){
+    const h=.36+.177*j,base=form(.6,h*.73,.683),top=form(.547,.257,.466,[.12,j,.21])
+    for(let i=0;i<12;i++){
+     const x=-29.22+i*.721,z=59.4-.69*j+.3*sin(i*.336)
+     flush(base,x,h*.54-.171,z,hedge,false)
+     flush(top,x+.123,h-.095,z-.075,choose(palette),true)
+    }
    }
    for(let p of plan.trees.filter(t=>t[0]===0)){
     const [,k,x,z,s]=p
@@ -174,7 +257,14 @@ function poles(){
  function clearView(mat){
   mat.onBeforeCompile=shader=>{
    Object.assign(shader.uniforms,Bay.Models.common)
-   shader.vertexShader='varying vec3 wayPoint;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n wayPoint=(modelMatrix*vec4(transformed,1.)).xyz;')
+   shader.vertexShader='varying vec3 wayPoint;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+    #include <begin_vertex>
+    vec4 wayLocal=vec4(transformed,1.);
+    #ifdef USE_INSTANCING
+     wayLocal=instanceMatrix*wayLocal;
+    #endif
+    wayPoint=(modelMatrix*wayLocal).xyz;
+   `)
    shader.fragmentShader='varying vec3 wayPoint;uniform vec3 bayFocus,bayEye;uniform float bayWidth;\n'+Bay.Models.reveal+'\n'+shader.fragmentShader.replace('#include <color_fragment>',`
     #include <color_fragment>
     vec3 offsetWay=wayPoint-bayFocus;
@@ -186,7 +276,7 @@ function poles(){
     }
    `)
   }
-  mat.customProgramCacheKey=()=> 'ways-1'
+  mat.customProgramCacheKey=()=> 'ways-2'
   return mat
  }
  const hardware=clearView(Bay.Cast.cloth.clone())
@@ -605,10 +695,13 @@ function tendCounters(t){
  }
 }
 
-function init(root){
- for(let i=0;i<4;i++){let g=new T.Group();g.name=plan.towns[i];towns.push(g);root.add(g)}
- earth();orchard();poles();props();lake();signs();fitCounters()
+function* assemble(root){
+ for(let i=0;i<4;i++){let g=new T.Group();g.name=plan.towns[i];g.matrixAutoUpdate=false;towns.push(g);root.add(g)}
+ yield* earth()
+ yield;orchard();yield;poles();props();yield;lake();signs();fitCounters()
 }
+function init(root){for(const _ of assemble(root)){}}
+
 function cull(mid,v){
  for(const [g,x,z,r] of groups)g.visible=hypot(mid.x-x,mid.z-z)<r+max(v.w,v.h)*1.09
 }
@@ -620,5 +713,5 @@ function update(dt,p){
  for(const q of waters){q.rotation.z=sin(t*1.376+q.position.x)*.024;q.position.y=-.853+.036*sin(t+q.position.z)}
  Bay.Shuttle?.update(dt,p);updateReceiver(Bay.Shuttle?.trains?.[0])
 }
-Bay.Street={init,sample,scenes,cull,update,towns,get trains(){return Bay.Shuttle?.trains||[]},waters}
+Bay.Street={init,assemble,sample,scenes,cull,update,towns,get trains(){return Bay.Shuttle?.trains||[]},waters}
 })()

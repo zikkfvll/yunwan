@@ -196,7 +196,7 @@ class BotMesh{
 }
 
 // ---------- 10 Bespoke Botanical Species Geometries ----------
-function buildSpeciesGeometries(){
+function* buildSpeciesGeometries(){
  const R=makeRng(771423),geos={}
 
  // 1. FERN (地被凤尾蕨): lifted two-whorl arching pinnate fronds (crisp & lean ~480 tris!)
@@ -213,6 +213,7 @@ function buildSpeciesGeometries(){
   geos.fern=b.build()
  }
 
+ yield
  // 2. HOSTA (玉簪阔叶地被): fuller rounded pleated heart leaves + delicate pale raceme
  {
   const b=new BotMesh()
@@ -244,6 +245,7 @@ function buildSpeciesGeometries(){
   geos.hosta=b.build()
  }
 
+ yield
  // 3. SEDGE (溪畔菖蒲 / 莎草): lush arching fountain of V-folded ribbon blades
  {
   const b=new BotMesh()
@@ -260,6 +262,7 @@ function buildSpeciesGeometries(){
   geos.sedge=b.build()
  }
 
+ yield
  // 4. HYDRANGEA (低丛绣球): broad veined ovate leaf skirt + 6 plump sculpted dome umbels
  {
   const b=new BotMesh()
@@ -293,6 +296,7 @@ function buildSpeciesGeometries(){
   geos.hydrangea=b.build()
  }
 
+ yield
  // 5. OSMANTHUS (桂花灌木): tight connected branched evergreen crown + clustered golden 4-petal cymes
  {
   const b=new BotMesh()
@@ -330,6 +334,7 @@ function buildSpeciesGeometries(){
   geos.osmanthus=b.build()
  }
 
+ yield
  // 6. MISCANTHUS (浅色芒草 / 银芒): compact arching fountain + graceful tapered nodding plumes (~620 tris!)
  {
   const b=new BotMesh()
@@ -366,6 +371,7 @@ function buildSpeciesGeometries(){
   geos.miscanthus=b.build()
  }
 
+ yield
  // 7. MUM (北京秋菊花境): lush full sage leaf cushion + 8 double-tiered radiant autumn chrysanthemums
  {
   const b=new BotMesh()
@@ -390,6 +396,7 @@ function buildSpeciesGeometries(){
   geos.mum=b.build()
  }
 
+ yield
  // 8. BARBERRY (秋叶南天竹 / 红叶小檗): lush 3-tier autumn canes + russet/crimson/copper sprays + berries
  {
   const b=new BotMesh()
@@ -418,6 +425,7 @@ function buildSpeciesGeometries(){
   geos.barberry=b.build()
  }
 
+ yield
  // 9. IRIS (水岸溪荪 / 鸢尾): upright sword fans + fuller sculpted 3-fall/3-standard blooms
  {
   const b=new BotMesh()
@@ -450,6 +458,7 @@ function buildSpeciesGeometries(){
   geos.iris=b.build()
  }
 
+ yield
  // 10. GARDENIA (栀子 / 春樱杜鹃矮丛): glossy dark jade cupped leaves + layered star blossoms
  {
   const b=new BotMesh()
@@ -575,15 +584,22 @@ float uTex = 0.965 + 0.065 * uGrain(floor(vWorldPos.xz * 26.0 + vWorldPos.y * 14
 diffuseColor.rgb *= uTex * (0.98 + 0.055 * vMeta.z);
 diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.85, 0.91, 0.89), uRain * (1.0 - 0.5 * vMeta.y) * 0.34);
 `).replace('#include <opaque_fragment>',`
-float uGlow = mix(0.088, 0.052, vMeta.y) * uSunLift * (1.0 - 0.55 * uRain) * (0.45 + 0.55 * vMeta.x);
-outgoingLight += diffuseColor.rgb * uGlow;
-if(uRain > 0.01){
- outgoingLight += vec3(0.028, 0.036, 0.042) * uRain * (1.0 - 0.6 * vMeta.y) * (0.35 + 0.65 * vMeta.x) * (0.25 + 0.75 * uSunLift);
+// Luminous margins need an unobstructed sun ray. A wet leaf reflects
+// some skylight even when direct sunlight is fully occluded.
+float uKey=uSunLift;
+#ifdef BAY_LOCAL_SKY
+ uKey=ycIncident;
+#endif
+float uGlow=mix(.088,.052,vMeta.y)*uKey*(1.-.55*uRain)*(.45+.55*vMeta.x);
+outgoingLight+=diffuseColor.rgb*uGlow;
+if(uRain>.01){
+ vec3 skyReturn=min(vec3(1.),reflectedLight.indirectDiffuse*vec3(5.,3.,7.));
+ outgoingLight+=vec3(.028,.036,.042)*uRain*(1.-.6*vMeta.y)*(.35+.65*vMeta.x)*(.29*skyReturn+.71*uKey);
 }
 #include <opaque_fragment>
 `)
  }
- mat.customProgramCacheKey=()=>'bay-understory-lambert-2'
+ mat.customProgramCacheKey=()=>'bay-understory-lambert-3'
  // Stems have zero vein weight. Preserve their solid, one-sided response.
  Bay.Climate?.accent?.(mat,'foliage','smoothstep(0.,.028,vMeta.z)*mix(.78,1.,vMeta.y)')
  return mat
@@ -953,9 +969,10 @@ const DRIFTS=[
 ]
 
 // ---------- Drift Layout Generator (adaptive multi-pass sampling for narrow pockets) ----------
-function generatePlacements(validator){
+function* generatePlacements(validator){
  const R=makeRng(20260407),placements=[],pick=arr=>arr[floor(R()*arr.length)]
  for(let dIdx=0;dIdx<DRIFTS.length;dIdx++){
+  if(dIdx%3===0)yield
   const [city,name,cx,cz,rx,rz,dyaw,recipe]=DRIFTS[dIdx]
   const pal=PALETTES[city],cd=cos(dyaw),sd=sin(dyaw)
   for(const [species,count,sMin,sMax,ringMode] of recipe){
@@ -1011,15 +1028,17 @@ function dispose(){
  root=null;cityGroups=[];placements=[];stats=null;inited=false
 }
 
-function init(view){
+function* assemble(view){
  if(inited)dispose()
  hostView=view&&view.town?view:Bay.View
  const parent=view?.town||view||Bay.View?.town
  if(!parent)return null
 
  const validator=createValidator()
- placements=generatePlacements(validator)
- geos=buildSpeciesGeometries()
+ placements=yield* generatePlacements(validator)
+ yield
+ geos=yield* buildSpeciesGeometries()
+ yield
  foliageMat=createFoliageMaterial()
  shadowMat=createShadowMaterial()
 
@@ -1037,6 +1056,7 @@ function init(view){
  const cityCounts=[0,0,0,0],speciesCounts={}
 
  for(let c=0;c<4;c++){
+  yield
   const cg=new T.Group()
   cg.name='花境-'+((Bay.plan?.towns?.[c])||c)
   for(const [sp,list] of byCity[c].entries()){
@@ -1154,7 +1174,10 @@ function detectRain(){
 function update(dt,player){
  if(!inited||!root)return
  const S=Bay.state||{},O=Bay.settings||{},V=hostView||Bay.View,C=Bay.Climate
- if(S.opening){root.visible=false;return}
+ // Reveal the banks after Dot has restored the town transforms.
+ // Fit the grass to the same final lens before the rider takes control.
+ if(S.opening&&!(S.progress>=.958)){root.visible=false;return}
+ if(S.opening&&!root.visible)fitBeds(V.camera)
  root.visible=true
 
  const overview=clamp(+(V?.overview??Bay.View?.overview??0)||0)
@@ -1194,8 +1217,9 @@ function update(dt,player){
  }else uniforms.uPlayer.value.set(0,0,0,0)
 }
 
+function init(view){for(const _ of assemble(view)){};return root}
 Bay.Understory={
- init,update,dispose,fitBeds,
+ init,assemble,update,dispose,fitBeds,
  get root(){return root},
  get stats(){return stats},
  get placements(){return placements},

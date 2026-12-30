@@ -6,7 +6,7 @@
 const B=window.Bay,T=window.THREE
 if(!B||!T||B.Scenery)return
 const builders=[],ready=new Map(),drawn=new Set()
-let terrainFns=[],running=false
+let terrainFns=[],running=false,landscape=null,field,fieldInput
 const stats={received:0,used:0,bytes:0,status:'idle',elapsed:0}
 // Geometry subset of Three.js r160. MIT, see assets/lib/THREE-LICENSE.txt.
 function geometryLib(){
@@ -14,7 +14,7 @@ var GeometryKit=(()=>{var Le=Object.defineProperty;var Wi=Object.getOwnPropertyD
 
  return GeometryKit
 }
-function factory(lib,random,install,terrainCode){
+function factory(lib,random,install,terrainCode,field){
  const T=lib(),V=(x,y,z)=>new T.Vector3(x,y,z)
  self.window=self
  const jobs={},B=self.Bay={jobs}
@@ -34,9 +34,23 @@ function factory(lib,random,install,terrainCode){
  }
  self.onmessage=event=>{
   const {loop,ground,road,test}=event.data
-  B.test=test;B.Longjing=terrainCode(loop,ground,road)
-  for(const build of install)build()
-  for(const name of ['lake','garden','forest'])jobs[name](post)
+  if(!ground){
+   B.test=test
+   for(const build of install)build()
+   jobs.lake(post);jobs.garden(post)
+   return
+  }
+  B.Longjing=terrainCode(loop,ground,road)
+  jobs.forest(post)
+  // Release the lake and forest immediately. Optional tea geometry reuses
+  // the same terrain index and transfers its four meshes as one unit.
+  if(field&&event.data.field){
+   self.postMessage({landscape:true})
+   const job=field(T,B.Longjing.height,event.data.field)
+   let step
+   do step=job.next();while(!step.done)
+   post('tea',step.value)
+  }
   self.postMessage({complete:true})
  }
 }
@@ -46,35 +60,62 @@ function terrainCode(loop,ground,road){
  index(road);index(ground)
  return {loop,height}
 }
-function prepare(){
- if(running||!B.Longjing?.ground||builders.length!==3||!terrainFns.length||typeof Worker==='undefined')return
+// Start the two independent lake jobs before the street is assembled.
+// The forest and tea rows use the surveyed mountain sent in message two.
+function begin(){
+ if(running||builders.length!==3||!terrainFns.length||typeof Worker==='undefined')return
  running=true
  let worker,timeout,started=performance.now()
  function close(reason){
-  clearTimeout(timeout);worker?.terminate();worker=null
-  stats.status=reason;stats.elapsed=Math.round(performance.now()-started)
+  clearTimeout(timeout);worker?.terminate();worker=null;landscape=null
+  if(stats.tea==='working')stats.tea='fallback'
+  if(stats.status!=='ready'){
+   stats.status=reason;stats.elapsed=Math.round(performance.now()-started)
+  }
  }
  try{
   const surface=terrainCode.toString().replace('// INSERT_HEIGHT_INDEX',()=>terrainFns.join('\n'))
-  const url=URL.createObjectURL(new Blob(['(',factory.toString(),')(',geometryLib.toString(),',',window.ModelKit.random.toString(),',[',builders.join(',\n'),'],',surface,');'],{type:'text/javascript'}))
+  const url=URL.createObjectURL(new Blob(['(',factory.toString(),')(',geometryLib.toString(),',',window.ModelKit.random.toString(),',[',builders.join(',\n'),'],',surface,',',field?.toString()||'null',');'],{type:'text/javascript'}))
   try{worker=new Worker(url,{name:'Yunwan landscape'})}finally{URL.revokeObjectURL(url)}
   stats.status='working'
   worker.onerror=worker.onmessageerror=e=>{e.preventDefault?.();if(B.test)stats.error=e.message;close('fallback')}
   worker.onmessage=({data:d})=>{
    if(d.complete){close('ready');return}
+   if(d.landscape){stats.status='ready';stats.elapsed=Math.round(performance.now()-started);return}
+   if(d.id==='tea'){
+    stats.tea=drawn.has(d.id)?'skipped':'ready'
+    stats.teaBytes=d.bytes;stats.teaElapsed=Math.round(performance.now()-started)
+    if(!drawn.has(d.id))ready.set(d.id,d)
+    return
+   }
    stats.received++
    if(!drawn.has(d.id)){ready.set(d.id,d);stats.bytes+=d.bytes}
   }
-  const sample=({geometry:g})=>({attributes:{position:{array:g.attributes.position.array}},index:{array:g.index.array}})
-  worker.postMessage({ground:sample(B.Longjing.ground),road:sample(B.Longjing.road),loop:B.Longjing.loop,test:B.test})
+  worker.postMessage({test:B.test})
+  landscape={worker,close}
   timeout=setTimeout(()=>close('fallback'),20000)
+ }catch(e){if(B.test)stats.error=e.message;close('fallback')}
+}
+function prepare(){
+ if(!B.Longjing?.ground)return
+ begin()
+ if(!landscape)return
+ const {worker,close}=landscape
+ landscape=null
+ try{
+  const sample=({geometry:g})=>({attributes:{position:{array:g.attributes.position.array}},index:{array:g.index.array}})
+  const seed=fieldInput?.()
+  if(seed)stats.tea='working'
+  worker.postMessage({ground:sample(B.Longjing.ground),road:sample(B.Longjing.road),loop:B.Longjing.loop,field:seed})
  }catch(e){if(B.test)stats.error=e.message;close('fallback')}
 }
 function take(id,material,depth){
  drawn.add(id)
  const batch=ready.get(id)
  if(!batch)return
- ready.delete(id);stats.used++
+ ready.delete(id)
+ if(id==='tea')stats.tea='used'
+ else stats.used++
  if(batch.texture)return batch.texture
  return batch.meshes.map(({attrs,ix,sphere,name,cast,receive,user})=>{
   const g=new T.BufferGeometry()
@@ -87,5 +128,5 @@ function take(id,material,depth){
   return m
  })
 }
-B.Scenery={prepare,take,add:f=>builders.push(f),terrain:(...f)=>{terrainFns=f},stats}
+B.Scenery={begin,prepare,take,add:f=>builders.push(f),terrain:(...f)=>{terrainFns=f},field:(build,input)=>{field=build;fieldInput=input},stats}
 })()

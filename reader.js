@@ -263,7 +263,7 @@ function help(){
  const hints=V.mobile?[['轻点','点路面走过去，点图钉读作品，点信封读手记。'],['拖动','按住街面拖动，松开就停。'],['双指','双指合拢看四城，张开回到街道。点地名可以出发。']]:
  [['方向键','也可以用 W、A、S、D 走动，或点路面自动走过去。'],['E / F','点图钉或信封读正文，走近也可按 E。长椅旁按 F 坐下。'],['Shift','在开阔处按住滑行，松开会刹停收板。'],['空格','原地小跳，或滑着板轻跳。'],['滚轮','缩小到四城全景。点右下角准星回到人物。'],['M / P','M 打开地图，P 打开护照。Esc 返回上一层或停下。']]
  return shell('怎么玩',`<div class="guide"><div class="guide-keys">${hints.map(([k,v])=>`<p><b><kbd>${k}</kbd></b><span>${v}</span></p>`).join('')}</div>
- <p class="guide-note">点一次路面，一路用同一种方式。近处走，稍远滑板，长途骑车。窄路不方便上车时就步行。点人物可以跟我打个招呼。</p>
+ <p class="guide-note">点路面出发，近处走，稍远滑板，长途骑车。途中再点别处就能改道。窄路不方便上车时就步行。点人物可以跟我打个招呼。</p>
  <p class="guide-note">在四城地图选杭州，点「骑去龙井村」。沿西坡上山，在茶园上方的山口停一会儿，选「沿东坡下山」就能从山的另一边下到苏堤步道。路上可以放慢速度，也能直达。</p>
  <p class="guide-note">${V.mobile?'在杭州柳岸或北京槐树下坐稳后，点提示打水漂或喂鸽子。':'杭州柳岸可以打水漂，北京槐树下可以喂鸽子。坐稳后按 F 试试，按 E 起身。'}</p>
  <div class="guide-section options"><div><h2>时间与天气</h2></div>
@@ -429,7 +429,7 @@ function freeze(id){
  if(S.opening)B.App.finish()
  if(S.paused)return
  returnFocus=document.activeElement
- if(id==='about'){
+ if(id==='about'||id==='map'&&(M.trip?.board||M.trip?.bike||M.player.ride)){
   M.keys.clear();M.stick.x=M.stick.y=0;B.UI.releaseStick()
  }else M.cancel()
  B.UI.reading();S.paused=true;document.body.classList.add('is-reading')

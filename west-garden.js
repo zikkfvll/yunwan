@@ -595,5 +595,12 @@ if(B.jobs){
  return
 }
 B.Scenery?.add(gardenScene)
-B.WestGarden={init,update}
+function queueView(){
+ if(!root||B.Scenery?.stats.status!=='ready')return true
+ for(const z of [north,east,south,shallows])if(!z.base){
+  compose(z,false);z.base.visible=false;return false
+ }
+ return true
+}
+B.WestGarden={init,update,queueView}
 })()

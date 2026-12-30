@@ -18,12 +18,23 @@ function parse(name,bytes,n,f,pivot){
  shape.computeBoundingSphere();shape.name=name;shape.userData.pivot=pivot
  library.set(name,shape)
 }
+// The paper kit must be ready during the deferred script pass. Inflate the
+// other actors using native streaming decompression, in parallel with I/O.
+async function inflate(bytes){
+ try{
+  const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))
+  return new Uint8Array(await new Response(stream).arrayBuffer())
+ }catch(e){
+  if(!globalThis.fflate)throw e
+  return fflate.gunzipSync(bytes)
+ }
+}
 function ingest(parts){
  for(const [name,[n,f,b,pivot]] of Object.entries(parts)){
   const bytes=Bay.bytes(b)
-  if(globalThis.fflate){parse(name,fflate.gunzipSync(bytes),n,f,pivot);continue}
-  const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))
-  jobs.push(new Response(stream).arrayBuffer().then(arr=>parse(name,new Uint8Array(arr),n,f,pivot)))
+  if(globalThis.fflate&&(name.startsWith('dot.')||!window.Worker||!window.DecompressionStream)){
+   parse(name,fflate.gunzipSync(bytes),n,f,pivot)
+  }else jobs.push(inflate(bytes).then(raw=>parse(name,raw,n,f,pivot)))
  }
 }
 function part(name,dynamic=false,mat=cloth){

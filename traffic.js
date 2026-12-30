@@ -3,7 +3,7 @@
 (()=>{
 'use strict'
 if(!window.THREE)return
-const {T,make,materials:{sheet,glazing}}=ModelKit
+const {T,make,materials:{sheet}}=ModelKit
 const {state:S,settings:O,plan:{traffic:survey}}=Bay
 const {sin,cos,sqrt,PI,atan2,min,max,abs,hypot,ceil,floor}=Math,H=PI/2
 const clamp=t=>max(0,min(1,t)),wrap=a=>atan2(sin(a),cos(a)),sides=[-1,1]
@@ -38,9 +38,13 @@ function itinerary(c){
   p.a=a;p.u=sin(a);p.v=cos(a);p.turn=sin(p.bearing-a)/c.axle
   p.index=i
   const tag=cell(p.x,p.z)
-  if(!laneHash.has(tag))laneHash.set(tag,[])
+  // The road fringe depends on this lane tile alone. Mark it once
+  // even when dozens of wheelbase samples share the same tile.
+  if(!laneHash.has(tag)){
+   laneHash.set(tag,[])
+   for(let r=-2;r<=2;r++)for(let s=-2;s<=2;s++)nearRoad.add(tag+r*256+s)
+  }
   laneHash.get(tag).push({c,p})
-  for(let r=-2;r<=2;r++)for(let s=-2;s<=2;s++)nearRoad.add(tag+r*256+s)
  }
  function at(d){
   d=mod(d)
@@ -54,6 +58,9 @@ function itinerary(c){
    if(r<best){best=r;s=p.d}
   }return {s,dist:sqrt(best)}
  }
+ // Each zebra projects onto this lane at one fixed arc length. Reuse
+ // the exact projection for every junction the route passes.
+ const stripes=survey.crossings.map(([x,z,,,size])=>({...nearest(x,z),size})).filter(q=>q.dist<=2.54)
  const nodes=[]
  for(const junction of crossings){
   const {s,dist}=nearest(junction.x,junction.z)
@@ -61,10 +68,10 @@ function itinerary(c){
   // Stop before the zebra, not on the stripes. Each approach has
   // different curvature, a different crossing offset and a different bus nose.
   let stop=8.18
-  for(const [x,z,u,v,size] of survey.crossings){
-   const near=nearest(x,z),d=mod(s-near.s+length*.5)-length*.5
-   if(near.dist>2.54||d<.6||d>15.6)continue
-   stop=max(stop,d+size*.5+.94+c.L)
+  for(const stripe of stripes){
+   const d=mod(s-stripe.s+length*.5)-length*.5
+   if(d<.6||d>15.6)continue
+   stop=max(stop,d+stripe.size*.5+.94+c.L)
   }
   const node={junction,s,stop}
   const bend=wrap(at(s+8).a-at(s-8).a)
@@ -216,6 +223,203 @@ function loft(m,rows){
  // The end caps use a convex fan, with a rounded corner establishing the normal.
  m.face(previous,rows.at(-1)[5])
 }
+// The seven bodies have the same solid paint and opaque tinted glass.
+// Tag the original triangles inside the body buffer so a window can
+// reflect the street without a transparent shell or a second draw.
+function cabin(m,c,rows){
+ const b=m.buckets.get(m.paint),first=b.p.length/3
+ loft(m,rows)
+ c.finishRanges=[[first,b.p.length/3,3]]
+}
+function blade(m,c,a,b,r,dye,n){
+ const bucket=m.buckets.get(m.paint),first=bucket.p.length/3
+ m.rod(a,b,r,dye,n)
+ c.finishRanges.push([first,bucket.p.length/3,dye===nickel?5:4])
+}
+const vehiclePars=`
+ varying vec4 yvPanel;
+ flat varying vec2 yvStroke;
+`
+const vehicleVertex=`
+ // Pivot existing rods in their windscreen plane. The shuttle's short
+ // linkage has a body-mounted heel and a moving end under the blade.
+ float role=coach.x;
+ yvStroke=vec2(coach.y,0.);
+ bool taxi=coach.y<.5,van=coach.y==1.,campus=coach.y>2.5;
+ // Bring the outside of each rubber blade just to the glass plane.
+ if(role>=4.)transformed.z+=taxi?.0036:van?.0014:campus?.0089:.0013;
+ if((role>=4.||role==3.&&normal.z>.64)&&ycRain.x>.002&&ycRain.z>.0){
+  float rake=taxi?.97374:van?.48237:campus?.18367:.21457;
+  float cs=inversesqrt(1.+rake*rake);
+  vec2 pivot=taxi?vec2(.06,1.258):van?vec2(.15,1.331):campus?vec2(.16,1.469):vec2(.17,1.498);
+  float phase=fract(ycRain.z*(taxi?.877:van?.763:.692)+coach.z*.137);
+  float sweep=.5-.5*cos(6.2831853*min(phase*1.27,1.));
+  float angle=sweep*(taxi?1.014:van?.924:.464)*smoothstep(.01,.53,ycRain.x);
+  float q=cos(angle),s=sin(angle);
+  float rest=taxi?.1472:van?.2549:campus?.2011:.2149;
+  yvStroke.y=(s+q*rest)/(q-s*rest);
+  if(role>=4.){
+   vec2 offset=vec2(abs(position.x)-pivot.x,(position.y-pivot.y)/cs);
+   float strength=1.;
+   if(role==5.){
+    vec2 mount=campus?vec2(.424,1.456):vec2(.42,1.468);
+    vec2 joint=campus?vec2(.507,1.54):vec2(.496,1.566);
+    vec2 arm=joint-mount;
+    strength=clamp(dot(vec2(abs(position.x),position.y)-mount,arm)/dot(arm,arm),0.,1.);
+    offset=vec2(joint.x-pivot.x,(joint.y-pivot.y)/cs);
+   }
+   vec2 motion=(mat2(q,s,-s,q)*offset-offset)*strength;
+   transformed+=vec3(sign(position.x)*motion.x,motion.y*cs,-motion.y*cs*rake);
+  }
+ }
+ if(role>=4.)role=2.;
+ else if(role==3.){
+  if(abs(normal.x)>.94)role=5.;
+  else if(abs(normal.x)<.12&&abs(normal.z)>.64)role=normal.z>.0?3.:4.;
+  else role=6.;
+ }
+ yvPanel=vec4(position,role);
+`
+const vehicleSurface=`
+ // A low-order directional probe is already occluded by the scene. Only
+ // its directional energy makes a highlight, never the omnidirectional part.
+ float yvGlint(vec3 incoming,vec3 n,vec3 mirror,float wet){
+  float face=max(.0,dot(n,incoming));
+  float t=max(0.,dot(mirror,incoming))*inversesqrt(max(.0001,dot(incoming,incoming)));
+  float t2=t*t,t4=t2*t2,t8=t4*t4;
+  return face*(.13*t4+.42*t8+(.62+.66*wet)*t8*t8);
+ }
+ vec3 yvCoat(vec3 light,vec3 n,vec3 spill,float sun){
+  float role=floor(yvPanel.w+.5);
+  if(role==2.)return light;
+  vec3 p=yvPanel.xyz;
+  bool windowPane=role>=3.,chrome=role==1.;
+  vec3 eye=vec3(viewMatrix[0].z,viewMatrix[1].z,viewMatrix[2].z);
+  vec3 ray=reflect(-eye,n);
+  float facing=clamp(dot(n,eye),0.,1.);
+  float fresnel=1.-facing;
+  fresnel*=fresnel;fresnel*=fresnel;
+  float top=max(0.,n.y),wet=ycRain.y,day=1.-ycSky.x;
+  float evening=max(ycSky.z,ycSky.w);
+  vec3 zenith=mix(vec3(.116,.178,.211),vec3(.225,.143,.085),evening)*day+vec3(.009,.018,.035);
+  float height=clamp((p.y-.46)*.62,0.,1.);
+  float ambient=.54+.46*height;
+  vec3 clear=vec3(0.);
+  if(sun>.001){
+   float q=max(.0,dot(ray,ycSunDir));q*=q;q*=q;q*=q;
+   float shine=q*(.167+.394*q+.671*q*q);
+   clear+=mix(vec3(1.,.924,.778),vec3(1.,.518,.29),evening)*(sun*shine*max(.0,dot(n,ycSunDir)));
+  }
+  if(ycSky.y>.002){
+   // Direction, energy and vehicle blockage come from the same pass as
+   // the diffuse light, so adding the lacquer costs no extra lamp taps.
+   clear+=vec3(1.,.649,.334)*(ycSky.y*yvGlint(yvLamp,n,ray,wet));
+   if(windowPane)clear+=vec3(.994,.721,.489)*(.71*ycSky.y*yvGlint(yvAperture,n,ray,wet));
+  }
+  if(!windowPane){
+   // Clear coat follows the folded shoulder. The lower skirts gather
+   // road dust. Keep decals, rubber, paper bundles and wipers matte.
+   float skirt=1.-smoothstep(.47,.896,p.y);
+   float shoulder=1.-smoothstep(.014,.106,abs(p.y-1.153));
+   float film=wet*(.37+.63*top);
+   light*=1.-.116*skirt-.076*film;
+   light+=zenith*ambient*(.021+.048*top+.067*fresnel+.046*shoulder+.069*film);
+   light+=clear*(chrome?.66:.193+.124*film);
+   if(chrome)light+=zenith*(.108+.29*fresnel);
+   return light;
+  }
+  bool taxi=yvStroke.x<.5,van=yvStroke.x==1.,campus=yvStroke.x>2.5;
+  bool front=role==3.,side=role==5.;
+  float sill=taxi?1.236:van?1.297:campus?1.443:1.46;
+  float head=taxi?1.731:van?1.921:2.227;
+  float v=clamp((p.y-sill)/(head-sill),0.,1.);
+  float x=side?p.z:p.x;
+  float edge=side?1.:1.-smoothstep(.79,.922,abs(x));
+  float opening=smoothstep(.0,.118,v)*(1.-smoothstep(.897,1.035,v))*edge;
+  float view=.18+.82*opening;
+  // A bowed screen rolls the sky into the top edge. Ray height chooses
+  // between sky, foliage and the darker street below the beltline.
+  float elevation=ray.y+.326*(v-.5)+.069*x;
+  float horizon=smoothstep(-.394,.382,elevation);
+  vec3 target=ycAt+ray*min(5.2,ycAt.y/max(.076,-ray.y));
+  float covered=textureLod(ycCanopy,vec3(ycUV(target.xz),max(.042,target.y/12.)),0.).r;
+  vec3 reflected=mix(vec3(.038,.053,.054)*day+vec3(.003,.007,.013),zenith,horizon);
+  reflected*=1.-.639*covered;
+  float cabin=1.;
+  if(front||role==4.){
+   float seat=abs(abs(p.x)-.418);
+   float bolster=1.-smoothstep(.119,.168,seat);
+   cabin-=.464*bolster*(1.-smoothstep(.214,.335,v));
+   cabin-=.271*(1.-smoothstep(.068,.112,seat))*(1.-smoothstep(.353,.427,v));
+   if(front){
+    // A recessed rear-view mirror behind the glass, below the visor.
+    float mirror=1.-smoothstep(.117,.169,abs(p.x));
+    cabin*=1.-.65*mirror*(1.-smoothstep(.036,.057,abs(v-.772)));
+   }
+  }else if(side){
+   float spacing=taxi?.964:van?1.08:1.061;
+   float post=abs(fract((x+.054)/spacing)-.5);
+   cabin-=.39*(1.-smoothstep(.153,.233,post))*(1.-smoothstep(.225,.35,v));
+  }
+  vec3 interior=light*(.358+.33*v)*cabin;
+  interior+=vec3(.008,.016,.021)*(.32+.68*day)*cabin;
+  float skin=.168+.639*fresnel+.419*horizon+.136*v;
+  float film=wet;
+  if(front&&wet>.01&&ycRain.z>.0){
+   // Each blade wipes a sector measured along its own sloped glass.
+   vec2 root=taxi?vec2(.06,1.258):van?vec2(.15,1.331):campus?vec2(.16,1.469):vec2(.17,1.498);
+   vec2 delta=vec2(abs(p.x)-root.x,(p.y-root.y)*(taxi?1.396:van?1.11:campus?1.0167:1.0228));
+   float r=length(delta),lengthArm=taxi?.633:van?.544:campus?.655:.667;
+   float low=taxi?.1472:van?.2549:campus?.2011:.2149,high=taxi?2.295:van?2.387:campus?.781:.802;
+   float wiped=smoothstep(-.014,.016,delta.y-low*delta.x)*(1.-smoothstep(-.014,.016,delta.y-high*delta.x));
+   wiped*=1.-smoothstep(lengthArm-.012,lengthArm+.012,r);
+   float trail=1.-smoothstep(.024,.32,abs(delta.y-yvStroke.y*delta.x));
+   film*=1.-(.528+.427*trail)*wiped;
+  }
+  vec3 glass=interior+reflected*skin+clear*(.43+.21*film);
+  glass+=film*(zenith*.166+.077*spill);
+  return mix(light*.39,glass,view);
+ }
+`
+let coachMaterial
+function coachwork(c){
+ const body=c.body.children.find(o=>o.material===sheet)
+ if(!body||!Bay.Climate?.accent)return
+ if(!coachMaterial){
+  const m=coachMaterial=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide})
+  Bay.Climate.accent(m)
+  const base=m.onBeforeCompile,cache=m.customProgramCacheKey()
+  m.onBeforeCompile=function(s,r){
+   base.call(this,s,r)
+   const main='void main() {',start='#include <begin_vertex>',end='#include <opaque_fragment>'
+   if(!s.fragmentShader.includes('float ycIncident')||!s.fragmentShader.includes(end)||!s.vertexShader.includes(start))return
+   s.vertexShader=vehiclePars+'attribute vec3 coach; uniform vec4 ycRain;\n'+s.vertexShader.replace(start,start+vehicleVertex)
+   const capture='float scattered=max(0.,field.a-length(dir));'
+   s.fragmentShader=vehiclePars+'vec3 yvLamp=vec3(.0),yvAperture=vec3(.0);\n'+s.fragmentShader.replace(capture,`
+     vec3 reflectedBeam=dir*(face/max(.0001,facing));
+     if(rim>.5)yvLamp=reflectedBeam;else yvAperture=reflectedBeam;
+   `+capture).replace(main,vehicleSurface+main).replace(end,`
+    vec3 spill=max(vec3(.0),outgoingLight-reflectedLight.directDiffuse-reflectedLight.indirectDiffuse);
+    outgoingLight=yvCoat(outgoingLight,inverseTransformDirection(normal,viewMatrix),spill,ycIncident);
+   `+end)
+  }
+  m.customProgramCacheKey=()=>cache+'-fleet-2'
+ }
+ const g=body.geometry,{position:p,color:rgb}=g.attributes
+ const data=new Uint8Array(p.count*3)
+ const code=c.kind==='cab'?0:c.kind==='van'?1:c.key==='xBus'?3:2
+ const metal=new T.Color(nickel),tire=new T.Color(rubber),seal=new T.Color(trim)
+ const same=(k,c)=>rgb.array[k]===Math.fround(c.r)&&rgb.array[k+1]===Math.fround(c.g)&&rgb.array[k+2]===Math.fround(c.b)
+ for(let i=0;i<p.count;i++){
+  const k=3*i
+  data[k]=same(k,metal)?1:same(k,tire)||same(k,seal)||code===1&&c.key!=='bVan'&&p.getY(i)>2.478?2:0
+  data[i*3+1]=code;data[i*3+2]=c.index
+ }
+ for(const [a,b,role] of c.finishRanges)for(let i=a;i<b;i++)data[3*i]=role
+ g.setAttribute('coach',new T.BufferAttribute(data,3))
+ body.material=coachMaterial
+}
+
 function wheel(c,side){
  const {r,kind}=c
  return make('车轮',m=>m.using(sheet,()=>{
@@ -267,7 +471,11 @@ function routeBoard(m,c){
   })
  })
 }
-function trimLights(c,night,rain){
+// Use the same linear-light envelope as Climate.streetLight, including
+// the reduced level of daytime dipped beams in rain.
+const frontOff=new T.Color(0xe9e4d8),frontOn=new T.Color(0xfff5da)
+const tailOff=new T.Color(0x912c30),tailOn=new T.Color(0xd93633)
+function trimLights(c,level){
  const request=c.signal===-1||c.signal===1?c.signal:0,t=S.seconds||0
  if(request!==c.turnDirection||t<c.turnStart){c.turnDirection=request;c.turnStart=t}
  // The route sets intent before steering. Always start on a bright flash,
@@ -275,8 +483,9 @@ function trimLights(c,night,rain){
  const on=request!==0&&(O.reduced||((t-c.turnStart)%.72)<.387)
  c.port.visible=on&&request===-1;c.starboard.visible=on&&request===1
  c.stop.visible=c.brake>0
- c.tail.color.set(c.brake>0?0xff4933:night?0xd93633:0x912c30)
- c.front.color.set(night?0xfff5da:rain?0xffefcd:0xe9e4d8)
+ if(c.brake>0)c.tail.color.set(0xff4933)
+ else c.tail.color.lerpColors(tailOff,tailOn,level)
+ c.front.color.lerpColors(frontOff,frontOn,level)
  // Dipped and rear beams are received in linear light by Climate.streetLight.
 }
 // The Beijing taxi keeps its blue bonnet and boot. A biscuit-coloured
@@ -329,10 +538,10 @@ function capitalBeacon(m,c){
 }
 function taxi(m,c){
  const {paint,roof}=c
- m.using(glazing,()=>loft(m,[
+ cabin(m,c,[
   [1.092,.974,-1.89,1.49,.26,dark],[1.236,.956,-1.78,1.354,.221,dark],
   [1.731,.838,-1.285,.872,.208,pane],[1.79,.819,-1.231,.819,.2,'#709097']
- ]))
+ ])
  loft(m,[[1.757,.875,-1.36,.92,.205,paint],[1.845,.87,-1.341,.908,.213,paint],[1.92,.777,-1.24,.802,.228,roof]])
  for(const s of sides){
   m.rod([s*.941,1.288,-1.143],[s*.845,1.734,-.944],.027,'#718f95',5)
@@ -349,7 +558,7 @@ function taxi(m,c){
   for(const z of [-.937,.046])m.box(s*1.022,1.144,z,.031,.044,.188,nickel)
   for(const z of [-.858,-.237,.813])sideStrip(m,s*1.014,.741,z,.014,.263,c.shadow)
   }
-  m.rod([s*.06,1.258,1.345],[s*.686,1.324,1.279],.013,trim,4)
+  blade(m,c,[s*.06,1.258,1.345],[s*.686,1.324,1.279],.013,trim,4)
   m.rod([s*.604,1.425,1.187],[s*.279,1.709,.909],.012,'#7598a4',4)
  }
  if(c.key==='bCab')capitalBeacon(m,c)
@@ -376,10 +585,10 @@ function taxi(m,c){
 function shuttle(m,c){
  const {w,L,paint}=c
  loft(m,[[1.129,w+.004,-L+.075,L-.075,.223,paint],[1.295,w+.004,-L+.075,L-.075,.223,cream]])
- m.using(glazing,()=>loft(m,[
+ cabin(m,c,[
   [1.27,w-.024,-L+.09,L-.091,.222,trim],[1.46,w-.035,-L+.093,L-.114,.218,dark],
   [2.229,w-.084,-L+.125,L-.279,.201,pane],[2.336,w-.089,-L+.149,L-.298,.198,'#567b83']
- ]))
+ ])
  loft(m,[[2.283,w-.032,-L+.075,L-.207,.212,paint],[2.397,w-.031,-L+.078,L-.219,.214,cream],[2.483,w-.121,-L+.16,L-.319,.212,enamel]])
  for(const s of sides){
   for(const z of [-2.137,-1.22,-.065,1.106,2.046]){
@@ -392,8 +601,8 @@ function shuttle(m,c){
    m.rod([s*1.054,1.512,z+.129],[s*1.012,2.175,z+.386],.018,'#678690',5)
    m.rod([s*1.054,1.512,z+.228],[s*1.012,2.175,z+.485],.009,'#709094',5)
   }
-  m.rod([s*.17,1.498,2.414],[s*.822,1.635,2.383],.017,trim,5)
-  m.rod([s*.42,1.468,2.419],[s*.496,1.566,2.398],.012,nickel,5)
+  blade(m,c,[s*.17,1.498,2.414],[s*.822,1.635,2.383],.017,trim,5)
+  blade(m,c,[s*.42,1.468,2.419],[s*.496,1.566,2.398],.012,nickel,5)
   // Amber side marker and a mint pinstripe. The folding door is curbside.
   sideStrip(m,s*1.092,1.221,0,4.39,.031,'#94cc9d')
   if(s<0){
@@ -423,10 +632,10 @@ function shuttle(m,c){
 }
 function delivery(m,c){
  const {paint,shadow,L}=c
- m.using(glazing,()=>loft(m,[
+ cabin(m,c,[
   [1.085,.99,.318,2.162,.17,trim],[1.297,.974,.349,2.115,.171,dark],
   [1.921,.909,.379,1.814,.156,pane],[1.99,.89,.402,1.78,.148,'#678893']
- ]))
+ ])
  m.box(0,2.021,1.072,1.923,.168,1.668,paint,.08)
  m.box(0,1.721,-1.021,2.089,1.228,2.509,paint,.149)
  m.box(0,2.318,-1.021,2.075,.201,2.54,cream,.092)
@@ -449,7 +658,7 @@ function delivery(m,c){
   for(const z of [-2.04,.002])m.box(s*1.047,1.673,z,.026,.918,.047,'#f19d58')
   m.box(s*.795,1.676,-L+.009,.028,.949,.025,nickel)
   for(const y of [1.324,1.986])m.box(s*.795,y,-L-.002,.096,.057,.024,trim)
-  m.rod([s*.15,1.331,2.112],[s*.677,1.452,2.054],.014,trim,4)
+  blade(m,c,[s*.15,1.331,2.112],[s*.677,1.452,2.054],.014,trim,4)
  }
  for(const z of [-1.535,-.621])m.box(0,2.5,z,1.72,.04,.098,nickel)
  m.box(0,2.527,-1.078,1.468,.014,1.012,'#604538')
@@ -556,10 +765,10 @@ function vanRoof(m,c,mail){
 }
 function campusDelivery(m,c){
  const {paint}=c,mail=c.key==='bVan',cabColour=mail?paint:'#e3ae69'
- m.using(glazing,()=>loft(m,[
+ cabin(m,c,[
   [1.085,.99,.32,2.16,.17,trim],[1.297,.974,.349,2.115,.171,dark],
   [1.921,.909,.379,1.814,.156,mail?'#3c6161':'#355963'],[1.99,.89,.402,1.78,.148,'#678893']
- ]))
+ ])
  loft(m,[[1.956,.967,.273,1.905,.142,cabColour],[2.049,.961,.274,1.903,.141,cabColour],
   [2.105,.892,.295,1.823,.131,mail?'#62927a':c.roof]])
  // The vertical box walls are planar between z -2.14 and .09, matching
@@ -570,7 +779,7 @@ function campusDelivery(m,c){
   m.rod([s*.961,1.15,2.061],[s*.876,1.979,1.761],.052,cabColour)
   m.rod([s*.971,1.129,.483],[s*.906,1.959,.483],.086,cabColour)
   m.box(s*1.054,1.094,.688,.028,.062,.188,trim)
-  m.rod([s*.15,1.331,2.112],[s*.677,1.452,2.054],.014,trim,4)
+  blade(m,c,[s*.15,1.331,2.112],[s*.677,1.452,2.054],.014,trim,4)
   if(mail)courier(m,c,s)
   else bookCart(m,c,s)
   for(const z of [-2.115,.087])m.box(s*1.058,1.697,z,.028,.86,.04,mail?'#407e64':'#e0b884')
@@ -599,10 +808,10 @@ function campusShuttle(m,c){
  const {paint,roof}=c,green='#2c6862',pine='#214c4a',leaf='#73a492',sun='#ffca58'
  loft(m,[[1.129,1.089,-2.447,2.445,.229,paint],[1.207,1.089,-2.447,2.445,.229,paint],
   [1.266,1.089,-2.447,2.445,.229,green],[1.329,1.083,-2.439,2.437,.227,roof]])
- m.using(glazing,()=>loft(m,[
+ cabin(m,c,[
   [1.329,1.061,-2.429,2.425,.221,trim],[1.443,1.061,-2.429,2.408,.213,pine],
   [2.227,1.038,-2.406,2.264,.194,'#446f73'],[2.329,1.031,-2.403,2.245,.192,'#6f999b']
- ]))
+ ])
  // The two green sun strips and the eaves shelter all four bays.
  loft(m,[[2.329,1.107,-2.471,2.391,.215,green],[2.375,1.109,-2.473,2.392,.215,pine],
   [2.397,1.109,-2.474,2.392,.216,'#dda753'],[2.498,1.07,-2.45,2.376,.229,roof],
@@ -617,8 +826,8 @@ function campusShuttle(m,c){
    m.rod([s*1.063,1.527,z-.26],[s*1.047,2.061,z-.111],.014,'#709a99',4)
   }
   for(const y of [1.005,1.132])sideStrip(m,s*1.087,y,-1.584,.917,.038,roof)
-  m.rod([s*.16,1.469,2.409],[s*.802,1.596,2.387],.016,trim,5)
-  m.rod([s*.424,1.456,2.411],[s*.507,1.54,2.397],.011,nickel,4)
+  blade(m,c,[s*.16,1.469,2.409],[s*.802,1.596,2.387],.016,trim,5)
+  blade(m,c,[s*.424,1.456,2.411],[s*.507,1.54,2.397],.011,nickel,4)
   // A paired timber-toned grab handle and a flush lower step.
   if(s<0){
    for(const z of [-1.029,-.56,-.091]){
@@ -682,7 +891,7 @@ function campusShuttle(m,c){
  m.using(c.stop,()=>strip(m,0,2.366,-2.489,.642,.035,cream))
 }
 function car(spec,index){
- const c={...spec,index,root:new T.Group(),wheels:[],speed:0,wait:0,honked:false,brake:0}
+ const c={...spec,index,root:new T.Group(),wheels:[],speed:0,wait:0,nextHorn:0,brake:0}
  const {paint,L,w,r,axle,kind,shadow,root}=c,cab=kind==='cab',bus=kind==='bus'
  root.name=c.name;group.add(root)
  c.front=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide});c.tail=new T.MeshBasicMaterial()
@@ -747,6 +956,7 @@ function car(spec,index){
   else if(c.key==='bVan'||c.key==='xVan')campusDelivery(m,c)
   else delivery(m,c)
  }),false)
+ coachwork(c)
  root.add(c.body)
  for(const s of sides){
   const template=wheel(c,s)
@@ -766,7 +976,7 @@ function car(spec,index){
   m.ao(0,.02,0,2.95,L*2+.93,.58,'#161820')
   for(const {x,z} of c.wheels)m.ao(x,.022,z,.927,1.12,.57,'#201d23')
  },false))
- trimLights(c,false,false)
+ trimLights(c,0)
  return c
 }
 
@@ -789,14 +999,19 @@ function announce(c,dt){
  if(!c||view.overview||S.opening||S.paused||reservation||document.hidden){
   owner=null;sign.visible=false;return
  }
- if(c!==owner){
+ // The caption and the driver's patience have separate clocks. Leave
+ // longer gaps on a prolonged stop, with a shared floor across the fleet.
+ if(c!==owner||captionTime>=1.74){
   sign.visible=false;owner=null
-  if(quiet||c.wait<.97||c.honked)return
-  owner=c;c.honked=true;captionTime=0;quiet=6
-  if(!S.silent&&O.fx!==0)Bay.Audio?.fx?.('horn','car',{scale:.8})
+  if(quiet||c.wait<max(1.25,c.nextHorn))return
+  owner=c;captionTime=0;quiet=4.25
+  c.nextHorn=c.wait+min(16,4.15+c.wait*.5)+.14*((3*c.index)%5)
+  if(!S.silent&&O.air!==0){
+   const nose=c.L*.72
+   Bay.Audio?.fx?.('horn','car',{scale:.8,x:c.x+c.u*nose,z:c.z+c.v*nose})
+  }
  }
  const t=captionTime;captionTime+=dt
- if(t>1.74){sign.visible=false;return}
  const jump=O.reduced?0:sin(PI*clamp(t/.157))+.76*sin(PI*clamp((t-.169)/.213))
  const width=max(3.86,min(6.87,119*view.w/view.width))*(1+jump*.065)
  sign.position.set(c.x,c.h+.977+jump*.265,c.z)
@@ -806,8 +1021,9 @@ function announce(c,dt){
 }
 
 const width=1.2
-function distance(p,q,l=p.L+.03){
- const dx=q.x-p.x,dz=q.z-p.z
+function distance(p,q,l=p.L+.03){return distanceXY(p,q.x,q.z,l)}
+function distanceXY(p,qx,qz,l){
+ const dx=qx-p.x,dz=qz-p.z
  const x=abs(dx*p.v-dz*p.u)-width,z=abs(dx*p.u+dz*p.v)-l
  return x<=0||z<=0?max(x,z):sqrt(x*x+z*z)
 }
@@ -849,7 +1065,7 @@ function travellerMargin(p,q,tr,l=p.L+.03,extra=0){
  if(!tr.walk){
   const long=tr.bike?1.26:.54,u=q.u??sin(q.a),v=q.v??cos(q.a)
   for(const delta of [long,-long])d=min(d,distance(p,{x:q.x+u*delta,z:q.z+v*delta},l)-r)
-  if(tr.bike&&(abs(q.d-tr.inset)<.15||abs(q.d-tr.length+tr.outset)<.15)){
+  if(tr.bike&&(!tr.rolling&&abs(q.d-tr.inset)<.15||abs(q.d-tr.length+tr.outset)<.15)){
    const side=q.side||1
    d=min(d,distance(p,{x:q.x-.96*v*side,z:q.z+.96*u*side},l)-.92-extra)
   }
@@ -971,6 +1187,32 @@ function conflicts(tr){
  }
  return false
 }
+// A stationary rider's wheel may already occupy an approaching
+// driver's only exit. If that car is also in the proposed line, the
+// two would have to wait for each other. Measure its current footprint
+// before making the ordinary reservation, including both bicycle tyres.
+function pinch(tr){
+ const start=tr.track[0],u=sin(start.a)*1.275,v=cos(start.a)*1.275
+ const front={x:start.x+u,z:start.z+v},rear={x:start.x-u,z:start.z-v}
+ const rig={...tr,bike:true,rolling:true}
+ for(const c of cars){
+  if(abs(c.x-start.x)>16||abs(c.z-start.z)>16)continue
+  if(canPass(c,front,.86)&&canPass(c,rear,.86))continue
+  let first=-1,last=-1,side=0,closest=.10
+  const gap=q=>travellerMargin(c,q,rig)
+  for(const q of tr.track){
+   if(q.d>17)break
+   const d=gap(q)
+   if(d>=.5)continue
+   if(first<0)first=q.d
+   last=q.d
+   if(d<closest){
+    closest=d;side=(q.x-c.x)*cos(q.a)-(q.z-c.z)*sin(q.a)>0?1:-1
+   }
+  }
+  if(side&&first>1.5&&last+5<tr.track[tr.j].d)return {first,last,side,gap}
+ }
+}
 // Reserve the swept lane at each upcoming crossing. If a vehicle is already
 // driving through, let it clear the crossing before the visitor reaches it.
 // This avoids freezing a car on a distant crossing during the whole trip.
@@ -1082,35 +1324,82 @@ function queue(booking){
   }
  }
 }
+// The same wheel contact is checked against hundreds of car poses.
+// Project each tyre and the dismount side just once for this reservation.
+// Keep these scratch coordinates out of the trip shared with the renderer.
+function laneSamples(tr){
+ const bins=new Map(),reach=tr.bike?1.26:.54
+ for(const q of tr.track){
+  const x=q.x,z=q.z,k=cell(x,z)
+  if(!nearRoad.has(k))continue
+  let bin=bins.get(k)
+  if(!bin){
+   bin={loX:x,hiX:x,loZ:z,hiZ:z,reachX:0,reachZ:0,points:[],end:0}
+   bins.set(k,bin)
+  }
+  bin.loX=min(bin.loX,x);bin.hiX=max(bin.hiX,x)
+  bin.loZ=min(bin.loZ,z);bin.hiZ=max(bin.hiZ,z)
+  const u=tr.walk?0:q.u??sin(q.a),v=tr.walk?0:q.v??cos(q.a)
+  const mount=tr.bike&&(!tr.rolling&&abs(q.d-tr.inset)<.15||abs(q.d-tr.length+tr.outset)<.15)
+  const side=q.side||1
+  bin.reachX=max(bin.reachX,abs(u*reach),mount?abs(.96*v*side):0)
+  bin.reachZ=max(bin.reachZ,abs(v*reach),mount?abs(.96*u*side):0)
+  bin.points.push({x,z,d:q.d,fx:x+u*reach,fz:z+v*reach,rx:x+u*(-reach),rz:z+v*(-reach),
+    mount,sx:x-.96*v*side,sz:z+.96*u*side})
+  bin.end=q.d
+ }
+ return bins
+}
+function laneMargin(p,q,l,walk){
+ if(walk)return distanceXY(p,q.x,q.z,l)-.843
+ let d=min(distanceXY(p,q.x,q.z,l),distanceXY(p,q.fx,q.fz,l),distanceXY(p,q.rx,q.rz,l))-.82
+ if(q.mount)d=min(d,distanceXY(p,q.sx,q.sz,l)-.92)
+ return d
+}
 function reserve(tr){
  if(!tr){reservation=null;return true}
  const booking={tr,events:[],clearing:[],exits:[]}
- const track=tr.track
+ const track=tr.track,bins=laneSamples(tr)
  for(const c of cars){
   const {poses,mod,ds,n}=c.route,reach=min(n,ceil((max(tr.duration||3,3)*9.6+18)/ds))
-  const bins=new Map()
-  for(let i=0;i<track.length;i++){
-   // A front wheel can graze the inside corner at the single vertex
-   // between two samples. Reserve every vertex tested by clearTrip().
-   const m=track[i]
-   if(!nearRoad.has(cell(m.x,m.z))||abs(m.x-c.x)>reach*ds+7||abs(m.z-c.z)>reach*ds+7)continue
-   const k=cell(m.x,m.z)
-   if(!bins.has(k))bins.set(k,[])
-   bins.get(k).push(m)
+  const range=reach*ds+7,l=c.L+.03
+  let intersects=false
+  for(const bin of bins.values()){
+   if(bin.loX-c.x>range||c.x-bin.hiX>range||bin.loZ-c.z>range||c.z-bin.hiZ>range)continue
+   if(bin.points.some(q=>abs(q.x-c.x)<=range&&abs(q.z-c.z)<=range)){intersects=true;break}
   }
-  if(!bins.size)continue
+  if(!intersects)continue
   const exit=walkingExit(c,tr)
   let exiting=true,hold=Infinity,release=0
-  const start=floor(c.d/ds),events=booking.events[c.index]=[]
+  const start=floor(c.d/ds),events=booking.events[c.index]=[],nearby=[]
+  let lastCell
   for(let j=0;j<reach;j+=exiting?2:4){
    const a=j?poses[(start+j)%n]:c,k=cell(a.x,a.z)
    let until=-1,atKerb=-1,clearHere=true
-   for(let x=-2;x<=2;x++)for(let z=-2;z<=2;z++){
-    const points=bins.get(k+x*256+z)
-    if(!points)continue
-    for(const q of points){
-     if(!exiting&&q.d<=until||abs(q.x-a.x)>5.84||abs(q.z-a.z)>5.84)continue
-     const margin=travellerMargin(a,q,tr,c.L+.03)
+   // Consecutive poses share a 4 m tile. Reuse only its candidate lists,
+   // never the previous pose's clearance, heading, or release distance.
+   if(k!==lastCell){
+    lastCell=k;nearby.length=0
+    for(let x=-2;x<=2;x++)for(let z=-2;z<=2;z++){
+     const bin=bins.get(k+x*256+z)
+     if(bin)nearby.push(bin)
+    }
+    nearby.sort((x,y)=>y.end-x.end)
+   }
+   // Conservative projection of the oriented car plus the largest
+   // rider radius (.92), conflict margin (.70) and .01 rounding room.
+   // Each bin also encloses every wheel and dismount offset in it.
+   const rx=abs(a.u)*l+abs(a.v)*width+1.63,rz=abs(a.v)*l+abs(a.u)*width+1.63
+   for(const bin of nearby){
+    if(!exiting&&bin.end<=until)break
+    const bx=min(5.84,rx+bin.reachX),bz=min(5.84,rz+bin.reachZ)
+    if(bin.loX-a.x>bx||a.x-bin.hiX>bx||bin.loZ-a.z>bz||a.z-bin.hiZ>bz)continue
+    const points=bin.points
+    for(let i=points.length-1;i>=0;i--){
+     const q=points[i]
+     if(!exiting&&q.d<=until)break
+     if(abs(q.x-a.x)>bx||abs(q.z-a.z)>bz||abs(q.x-c.x)>range||abs(q.z-c.z)>range)continue
+     const margin=laneMargin(a,q,l,tr.walk)
      if(margin<(exiting?(j?.22:.10):.62))until=max(until,q.d)
      if(!j&&margin<.7){
       atKerb=max(atKerb,q.d)
@@ -1243,22 +1532,27 @@ function crossingPriority(c){
 function obstacles(p){
  const people=[]
  if(p&&nearRoad.has(cell(p.x,p.z))){
-  people.push({q:p,r:1,player:true})
+  // Only a stopped visitor directly blocking the lane can be prompted.
+  // Crossing reservations and the whole marked zebra stay protected.
+  const person={q:p,r:1,player:!reservation&&!Bay.Motion?.trip&&!view.overview&&!document.hidden&&!(p.speed>.34)&&
+   (!view.mid||hypot(view.mid.x-p.x,view.mid.z-p.z)<max(view.w,view.h)*.65+3)}
+  people.push(person)
   // Keep both exits of an occupied crossing open. A car already passing
   // over the stripes must finish clearing them before the whole row is held.
   if(!Bay.Motion?.trip)for(const [x,z,u,v,size] of survey.crossings){
    const along=(p.x-x)*u+(p.z-z)*v,across=(p.x-x)*v-(p.z-z)*u
    if(abs(along)>size*.5+.14||abs(across)>4.11)continue
+   person.player=false
    const queue=[]
    for(let j=-5;j<=5;j++){
     const q={x:x+v*j*.84+u*along,z:z-u*j*.84+v*along}
-    queue.push({q,r:1.22,player:true})
+    queue.push({q,r:1.22})
    }
    if(!cars.some(car=>queue.some(o=>distance(car,o.q)<1.06)))people.push(...queue)
   }
   if(p.ride>.013||p.cycle>.013){
    const d=p.cycle>.013?1.275:.58
-   for(const k of sides)people.push({q:{x:p.x+sin(p.angle)*d*k,z:p.z+cos(p.angle)*d*k},r:.86,player:true})
+   for(const k of sides)people.push({q:{x:p.x+sin(p.angle)*d*k,z:p.z+cos(p.angle)*d*k},r:.86,player:person.player})
   }
  }
  for(const c of Bay.Life?.visitors||[]){
@@ -1374,7 +1668,10 @@ function drive(c,people,dt){
     const gap=distance(q,o.q,l)
     if(gap>o.r||distance(c,o.q,l)<o.r&&gap>distance(c,o.q,l)+1e-7)continue
     hit=true
-    player=!!o.player&&(o.q.x-c.x)*c.u+(o.q.z-c.z)*c.v>0
+    // A platform, a junction hold or a queue can independently stop
+    // the driver. Do not honk at someone walking alongside the mirrors.
+    const dx=o.q.x-c.x,dz=o.q.z-c.z
+    player=!!o.player&&room>.24&&dx*c.u+dz*c.v>c.L-.08&&abs(dx*c.v-dz*c.u)<width+.58
     break
    }
    if(hit){room=min(room,max(0,t-2*r.ds));break}
@@ -1390,7 +1687,7 @@ function drive(c,people,dt){
   c.dwell=platform.long;platform.done=c.odometer
  }
  c.wait=player&&room<.135&&c.speed<.07?c.wait+dt:0
- if(!player||room>.68)c.honked=false
+ if(!c.wait)c.nextHorn=0
  c.brake=wanted<before-.052||room<.155?.25:max(0,c.brake-dt)
  if(travel>0){
   const a=c.a
@@ -1405,12 +1702,12 @@ function drive(c,people,dt){
   }
  }
 }
-function show(c,night,rain){
+function show(c,level,rain){
  const rear=sqrt(max(0,1-(c.turn*c.axle)**2))
  for(const {tyre,x,z} of c.wheels){
   tyre.rotation.y=z<0?0:atan2((z+c.axle)*c.turn,rear-x*c.turn)
  }
- trimLights(c,night,rain)
+ trimLights(c,level)
  if(!S.silent&&Bay.Audio?.vehicle&&(!view.mid||hypot(view.mid.x-c.x,view.mid.z-c.z)<36)){
   Bay.Audio.vehicle('street-'+c.key,{kind:'car',x:c.x,z:c.z,vx:c.u*c.speed,vz:c.v*c.speed,speed:c.speed,wetness:rain?.84:0})
  }
@@ -1424,24 +1721,26 @@ function update(dt,p=Bay.player){
   junctions(dt/n)
   for(const c of cars)drive(c,people,dt/n)
  }
- const climate=Bay.Climate,h=climate?.hour,night=climate?.timeMode==='night'||h<6.4||h>=17.75
+ const climate=Bay.Climate,level=max(climate?.lamps||0,.322*(climate?.rain||0))
  let front=null
  for(const c of cars){
   c.root.visible=!!(!view.mid||view.overview||hypot(view.mid.x-c.x,view.mid.z-c.z)<max(view.w,view.h)*1.301+12)
-  if(c.root.visible)show(c,night,climate?.weather==='rain')
+  if(c.root.visible)show(c,level,climate?.weather==='rain')
   if(c.wait>0&&(!front||front.wait<c.wait))front=c
  }
  announce(front,dt)
 }
-function init(v){
+function init(v){for(const _ of assemble(v)){}}
+function* assemble(v){
  if(group)return
  view=v;group=new T.Group();group.name='街区交通';v.town.add(group)
  sign=caption();installPlatforms()
  for(const [i,spec] of fleet.entries()){
+  yield
   const c=car(spec,i);start(c,Bay.player);cars.push(c)
   for(const node of c.route.nodes)node.car=c
  }
  update(0)
 }
-Bay.Traffic={init,update,aroundCar,crossingPriority,blocked,kerb,conflicts,exitClear,departure,reserve,clearTrip,cars,clearance,get caption(){return sign}}
+Bay.Traffic={init,assemble,pinch,update,aroundCar,crossingPriority,blocked,kerb,conflicts,exitClear,departure,reserve,clearTrip,cars,clearance,get caption(){return sign}}
 })()

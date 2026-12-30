@@ -259,6 +259,10 @@ function update(dt,p){
   shine=seated=0;motes.visible=false
  }else byWater(delta,p)
 }
-B.Chimes={init,update}
+function prepare(){
+ const roof=home?.page?.children[0]?.geometry
+ if(roof)underside(roof)
+}
+B.Chimes={init,update,prepare}
 if(debug)B.Chimes.inspect=()=>debug
 })()

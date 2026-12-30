@@ -1311,7 +1311,9 @@ function update(dt=0,player=B.player){
  const detail=w<(low?34:lastDetail?108:92)
  if(!show){
   root.visible=false;sun.value.y=0;lantern.value.set(0,-80,0)
-  if(u+w*.5>13&&u-w*.5<98&&top>d-29&&bottom<d+23)prepare(detail,true)
+  // Offscreen warm-up can wait for the worker, avoiding a duplicate
+  // build of the same causeway and reflection on the main thread.
+  if(B.Scenery?.stats.status!=='working'&&u+w*.5>13&&u-w*.5<98&&top>d-29&&bottom<d+23)prepare(detail,true)
   return
  }
  prepare(detail,false)
@@ -1346,6 +1348,11 @@ if(B.jobs){
  return
 }
 B.Scenery?.add(lakeScene)
-B.WestLake={init,update}
+function queueView(){
+ if(!root||distantBoat||root.visible||B.Scenery?.stats.status!=='ready')return true
+ prepare(false,true)
+ return !!distantBoat
+}
+B.WestLake={init,update,queueView}
 })()
 

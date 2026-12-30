@@ -51,9 +51,7 @@
 #welcome img{width:35px}
 #welcome b{display:block;color:var(--ink);font-weight:750;font-size:15px}
 #hud #welcome .dock-key svg,#hud #speech .dock-key svg{width:16px}
-#hud #routeChip{position:absolute;top:var(--pad-y);left:50%;transform:translateX(-50%);gap:5px;font-size:13px;padding:0 0 0 16px}
-#hud #routeChip,#hud #welcome{width:max-content;max-width:calc(100% - var(--pad-x) - var(--pad-end))}
-#routeChip button{height:44px;flex:0 0 44px}#routeChip svg{height:16px;width:16px}
+#hud #welcome{width:max-content;max-width:calc(100% - var(--pad-x) - var(--pad-end))}
 #hud #speech{position:absolute;left:0;top:0;width:min(294px,calc(100vw - 22px));line-height:1.72;display:block;z-index:10;padding:8px 16px 15px;font-size:15px;font-weight:510}
 #speech>div,#speech footer{display:flex;align-items:center}
 #speech>div{justify-content:space-between;color:#617067;font-size:13px;margin:-3px -10px 0 0}
@@ -71,7 +69,6 @@ body.less-motion *,body.less-motion *:before,body.less-motion *:after{scroll-beh
  .pin:hover,.pin:focus-visible{z-index:20}.pin:hover .pin-tip{display:block}
  .pin:hover .pin-shape{scale:1.16}
 }
-@media(max-width:950px){#hud #routeChip{top:auto;bottom:var(--pad-foot)}}
 @media(max-width:740px),(max-height:515px),(pointer:coarse){
  :root{--pad-x:max(10px,env(safe-area-inset-left));--pad-end:max(10px,env(safe-area-inset-right));--pad-y:max(10px,env(safe-area-inset-top));--pad-foot:calc(12px + env(safe-area-inset-bottom))}
  #hud .small{display:inline-flex}#hud .wide,#actionKey kbd{display:none}
@@ -85,7 +82,7 @@ body.less-motion *,body.less-motion *:before,body.less-motion *:after{scroll-beh
  .wide-bay #hud .tools .centre-key{display:inline-flex;position:absolute;right:calc(100% + 7px);bottom:0}
  #hud .dock-line{gap:7px}
  #hud #actionKey button{padding:0 14px}
- #hud #routeChip,#hud #welcome{top:calc(var(--pad-y) + 58px);bottom:auto}
+ #hud #welcome{top:calc(var(--pad-y) + 58px);bottom:auto}
  #hud #welcome{font-size:12px;min-width:239px;gap:6px}
  #hud #welcome b{font-size:14px}#welcome img{width:31px}
  #hud #booklet{min-width:0;gap:4px;padding:0 10px 0 8px}#counter{font-size:11px}
@@ -98,7 +95,7 @@ body.less-motion *,body.less-motion *:before,body.less-motion *:after{scroll-beh
  .bay-mark img{width:23px}
 }
 @media(max-height:455px) and (min-width:650px){
- #hud #routeChip,#hud #welcome{top:var(--pad-y);bottom:auto}
+ #hud #welcome{top:var(--pad-y);bottom:auto}
  #welcome img{display:none}
  #hud #welcome{min-width:180px;padding:4px 2px 4px 13px}
  #hud #welcome b{font-size:13px}

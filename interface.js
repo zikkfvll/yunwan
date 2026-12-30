@@ -101,7 +101,6 @@ function init(){
   <img src="assets/mark.svg" alt=""><span><b>你好，欢迎来云湾。</b><span class="wide">点路面走走，点图钉读作品。</span><span class="small">轻点走近，双指合拢看四城。</span></span>
   <button data-do="hush" class="dock-key" aria-label="收起欢迎">${svg('close')}</button>
  </div>
- <div id="routeChip" class="dock" hidden><span id="routeText"></span><button data-do="stop" aria-label="停下">${svg('close')}</button></div>
  <div id="speech" class="dock" hidden aria-live="polite"></div>
  <div id="outing" class="dock" hidden aria-label="杭州小景" aria-live="polite"></div>
  <div id="footmark" hidden></div>`
@@ -155,7 +154,6 @@ function init(){
    case 'sky':foldSky($('skyPicker').hidden,e.detail===0);return
    case 'foldSky':foldSky(false,true);return
    case 'sound':sound();break
-   case 'stop':M.cancel();break
    case 'hush':hush();break
    case 'quiet':dismiss();break
   }
@@ -177,17 +175,18 @@ function ready(){
  }
  update()
 }
-function hush(){if(built)$('welcome').hidden=true;helloUntil=0}
+function hush(){if(built&&!$('welcome').hidden)$('welcome').hidden=true;helloUntil=0}
 function townChanged(i){
  if(!built||i===lastTown)return
  lastTown=i
  B.q('.tools [data-page="map"]').setAttribute('aria-description','当前位置为'+city(i))
 }
-let flight=null,fitted=false,toolFrame
+let flight=null,fitted=false,toolFrame,bookFrame
 const atFit=()=>V.zoom<=V.minZoom+.0001
 function measureTools(){
  // Read the dock once per layout change. The projected pins move every frame.
  toolFrame=B.q('#hud .tools').getBoundingClientRect()
+ bookFrame=B.q('#hud .bottom-start').getBoundingClientRect()
 }
 function resize(){
  if(!built)return
@@ -314,13 +313,9 @@ function showStick(entry){
 function releaseStick(){if(built)$('stick').hidden=true}
 function destination(target,points){
  if(!built)return
- if(target)hush();else arriving=null
+ arriving=null
+ if(target)hush()
  aim=target;$('footmark').hidden=!target
- const chip=$('routeChip');chip.hidden=!target||N.dist(M.player,target)<12
- if(!chip.hidden){
-  const to=stops.find(q=>N.dist(q,target)<.1)
-  $('routeText').textContent=to?'去'+addr(to.id).title:'去'+city(N.city(target))
- }
 }
 function bridgeHere(){
  const p=M.player
@@ -532,7 +527,8 @@ function showAtlas(p,foot){
   const active=i===S.town
   if(el.classList.contains('home')!==active)el.classList.toggle('home',active)
   let u=clamp(q.x,hw+6,V.width-hw-6),v=q.y-m*.61
-  el.hidden=q.x<-4||q.x>V.width+4||q.y<-3||q.y>V.height+3
+  const hidden=q.x<-4||q.x>V.width+4||q.y<-3||q.y>V.height+3
+  if(el.hidden!==hidden)el.hidden=hidden
   if(el.hidden)continue
   v=clamp(v,compact?82:99,V.height-85)
   const collides=(a,b)=>fits.some(([X,Y])=>Math.abs(a-X)<w+4&&Math.abs(b-Y)<m+9)
@@ -542,7 +538,7 @@ function showAtlas(p,foot){
   if(Math.abs(foot.x-u)<hw+4&&Math.abs(foot.y-v)<m*.55+4)v-=m
   fits.push([u,v]);move(el,u-hw,v-22)
  }
- halo.hidden=!foot.visible
+ if(halo.hidden===foot.visible)halo.hidden=!foot.visible
  if(foot.visible)move(halo,foot.x-6,foot.y-6)
 }
 function relocate(){
@@ -550,7 +546,7 @@ function relocate(){
  const visible=[],mob=V.mobile,action=$('actionKey')
  showAtlas(p,foot);showSky()
  const outing=!!B.Outing?.active
- let best=V.w>79||outing?null:focusStop()
+ let best=V.w>79||outing||!foot.visible?null:focusStop()
  if(best?.id==='H06')best=P.stops.H05
  if(M.route.length&&(!best||N.dist(best,M.target)>.21)||p.jump||p.cycle>.02||p.ride>.02||note||proximity||M.action?.exiting||M.action?.id==='A03')best=null
  const label=best?(B.Life.hint(best.id)||best.act):''
@@ -569,8 +565,9 @@ function relocate(){
   // Leave signs, faces and shop counters clear. Point to the feet, keeping
   // the full hit area clear of the map and zoom controls.
   const w=action.offsetWidth,h=action.offsetHeight
-  const below=foot.y+18+h<=(mob?min(V.height-76,toolFrame.bottom-55):V.height-26)
-  const top=below?foot.y+18:max(64,head.y-h-18)
+  const nearPass=foot.x-w*.5<bookFrame.right+12&&foot.y+18+h>bookFrame.top-10
+  const below=!nearPass&&foot.y+18+h<=(mob?min(V.height-76,toolFrame.bottom-55):V.height-26)
+  const top=below?foot.y+18:max(64,min(head.y-h-18,nearPass?bookFrame.top-h-10:V.height-h-18))
   const edge=top+h>toolFrame.top-10?V.width-toolFrame.left+10:10
   const x=clamp(foot.x-w*.5,10,max(10,V.width-w-edge))
   const tip=round(clamp(foot.x-x,15,w-15))+'px'
@@ -581,8 +578,9 @@ function relocate(){
  }
  if(aim){
   const q=V.project(aim.x,.08,aim.z)
-  $('footmark').hidden=!q.visible||N.dist(p,aim)<.59
-  if(q.visible)move($('footmark'),q.x-12,q.y-7)
+  const mark=$('footmark'),hidden=!q.visible||N.dist(p,aim)<.59
+  if(mark.hidden!==hidden)mark.hidden=hidden
+  if(!hidden)move(mark,q.x-12,q.y-7)
  }
  visible.push([head.x,(head.y+foot.y)*.5,mob?29:27,(foot.y-head.y)*.5+10])
  const mainWidth=V.width,mainHeight=V.height

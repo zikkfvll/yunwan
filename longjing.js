@@ -110,33 +110,41 @@ const landCommon=`
    vec2 c=floor(p),u=fract(p);u=u*u*(3.-2.*u);
    return mix(mix(ljRandom(c),ljRandom(c+vec2(1.,0.)),u.x),mix(ljRandom(c+vec2(0.,1.)),ljRandom(c+1.),u.x),u.y);
  }
+ float ljRetaining(vec2 q,float width,vec2 path){
+   float wall=length(max(abs(q-vec2(0.,-1.01))-vec2(width,1.357),vec2(0.)));
+   float landing=length(max(abs(q-vec2(-.607,.672))-vec2(1.34,.32),vec2(0.)));
+   vec2 foot=q-vec2(-1.728,.982);
+   float run=clamp(dot(foot,path)/dot(path,path),0.,1.);
+   float flight=length(foot-path*run)-.253;
+   return min(wall,min(landing,flight));
+ }
 `
 const paveShade=`
  float ljRoadS=ljPath.y,ljRoadW=abs(ljPath.x)*1.30303;
  float ljAA=clamp(fwidth(ljPath.x)*.53,.008,.12);
- 
+ float ljFine=1.-smoothstep(.043,.14,length(fwidth(ljWorld)));
  float ljLateral=smoothstep(1.865-ljAA,1.87+ljAA,ljRoadW);
- float ljGrain=ljRandom(floor(ljWorld.xz*31.));
+ float ljGrain=mix(.5,ljRandom(floor(ljWorld.xz*31.)),ljFine);
  float ljCoarse=ljNoise(ljWorld.xz*2.781);
  float ljTone=ljNoise(ljWorld.xz*.51);
  float ljRun=1.-smoothstep(.019,.39,abs(ljRoadW-.728));
  diffuseColor.rgb*=.86+.143*ljCoarse+.114*ljGrain+.05*ljTone-.063*ljRun;
  float ljTick=ljRoadS*1.536;
  float ljRim=mix(.92,1.054,ljRandom(vec2(floor(ljTick),sign(ljPath.x))));
- float ljJoint=1.-smoothstep(.007,.042,abs(fract(ljTick)-.5));
+ float ljJoint=(1.-smoothstep(.007,.042+ljAA,abs(fract(ljTick)-.5)))*ljFine;
  vec3 ljBrick=vec3(.333,.306,.247)*(ljRim+.071*ljCoarse-.31*ljJoint);
  diffuseColor.rgb=mix(diffuseColor.rgb,ljBrick,ljLateral);
  float ljEdge=1.-smoothstep(.029-ljAA,.032+ljAA,abs(ljRoadW-1.729));
  ljEdge*=smoothstep(.45,2.73,ljRoadS)*(1.-smoothstep(79.94,82.3,ljRoadS));
  diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.734,.667,.469),ljEdge*(.48+.193*ljCoarse));
- float ljSlot=(1.-smoothstep(.021,.044,abs(ljRoadW-1.904)));
+ float ljSlot=(1.-smoothstep(.021-ljAA,.044+ljAA,abs(ljRoadW-1.904)))*(.47+.53*ljFine);
  diffuseColor.rgb*=1.-.35*ljSlot;
  float ljTurn=1.-smoothstep(7.81,10.69,min(abs(ljRoadS-20.5),min(abs(ljRoadS-41.7),abs(ljRoadS-69.9))));
  float ljDash=(1.-smoothstep(.311,.337,abs(fract((ljRoadS-24.5)*.5)-.5)))*ljTurn;
  diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.63,.50,.284),.337*ljDash*ljLateral);
  // Flush cast drainage slots, outside the riding line.
  float ljGrate=1.-smoothstep(.238,.275,abs(mod(ljRoadS+.26,5.204)-2.602));
- float ljGrill=1.-smoothstep(.153,.213,abs(fract(ljRoadS*11.26)-.5));
+ float ljGrill=mix(.37,1.-smoothstep(.153,.213,abs(fract(ljRoadS*11.26)-.5)),ljFine);
  float ljInset=1.-smoothstep(.066,.128,abs(ljRoadW-2.028));
  diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.119,.121,.115)*(.62+.47*ljGrill),ljGrate*ljInset);
  // The bicycle and worn direction marks are part of the road, so the
@@ -162,6 +170,7 @@ const paveShade=`
 `
 const earthShade=`
  float ljMottle=.823+.151*ljNoise(ljWorld.xz*.83)+.128*ljNoise(ljWorld.xz*4.1);
+ float ljFine=1.-smoothstep(.061,.237,length(fwidth(ljWorld)));
  float ljRock=1.-smoothstep(.673,.835,abs(ljSlope));
  vec2 ljPlan=ljWorld.xz;
  float ljTalus=ljNoise(ljPlan*1.451);
@@ -181,6 +190,11 @@ const earthShade=`
  vec2 ljVein=vec2(dot(ljP,vec2(.746,-.666)),dot(ljP,vec2(.666,.746)));
  float ljSlopeFace=1.-smoothstep(.79,.981,abs(ljSlope));
  float ljCove=1.-smoothstep(.569,1.062,length(ljVein/vec2(7.29,3.74))+.241*(ljPatch-.53));
+ float ljExposed=max(ljCove,.53*smoothstep(.35,.8,ljBlock))*ljSlopeFace*smoothstep(.196,.492,ljBlock*.42+.58*ljTalus);
+ float ljLichen=smoothstep(.391,.783,.413*ljPatch+.35*ljBlock+.237*ljTalus);
+ // Resolve the splits only on visible broken rock. Distant turf once paid
+ // for every bedding plane, regardless of its final weight.
+ if(ljExposed*ljFine>.012){
  float ljSplinter=ljNoise(ljVein*vec2(2.07,3.31)+ljTalus*.67);
  float ljStrata=ljWorld.y*2.871+.964*ljVein.x+.571*ljVein.y+.54*ljNoise(ljVein*vec2(.84,1.67))+.322*ljTalus+.165*ljSplinter;
  float ljPly=ljStrata*(.96+.055*ljNoise(ljVein*.516));
@@ -193,10 +207,24 @@ const earthShade=`
  vec3 ljStratum=mix(vec3(.116,.119,.095),vec3(.431,.412,.358),ljBed);
  ljStratum+=vec3(.041,.034,.023)*ljNoise(ljPlan*14.137);
  ljStratum*=.758+.231*ljLip-.209*ljCut+.186*ljSplinter+.164*ljRandom(vec2(floor(ljPly),1.));
- float ljLichen=smoothstep(.391,.783,.413*ljPatch+.35*ljBlock+.237*ljNoise(ljPlan*4.67));
  ljStratum=mix(ljStratum,vec3(.133,.186,.072),ljLichen*.689);
- float ljExposed=max(ljCove,.53*smoothstep(.35,.8,ljBlock))*ljSlopeFace*smoothstep(.196,.492,ljBlock*.42+.58*ljTalus);
- diffuseColor.rgb=mix(diffuseColor.rgb,ljStratum,ljExposed*.941);
+ diffuseColor.rgb=mix(diffuseColor.rgb,ljStratum,ljExposed*ljFine*.941);
+ }
+ // Damp soil under the two retaining walls and along the dogleg flight.
+ // Only ambient contact is painted here. The real eaves cast the sun shadow.
+ float ljFoot=0.;
+ if(ljWorld.x>7.7&&ljWorld.x<19.3&&ljWorld.z> -17.1&&ljWorld.z< -9.1){
+  // Take the union: the lower dogleg reaches across the halfway line.
+  float d0=ljRetaining(ljWorld.xz-vec2(11.14,-13.56),2.04,vec2(.615,1.191));
+  float d1=ljRetaining(ljWorld.xz-vec2(15.89,-12.875),2.09,vec2(.814,1.411));
+  float dist=min(d0,d1);
+  ljFoot=(1.-smoothstep(.012,.498,dist))*(.606+.394*ljTalus);
+  float loam=(1.-smoothstep(.14,.91,dist))*(.57+.43*ljBand);
+  diffuseColor.rgb*=mix(vec3(1.),vec3(.758,.634,.574),loam);
+ }
+ // The outer apron meets the same grass as the urban island at y=0.
+ float ljApron=1.-smoothstep(.011,.63,ljWorld.y);
+ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.207,.295,.146)*(.92+.165*ljPatch),ljApron*.82);
  float high=smoothstep(6.,18.,ljWorld.y);
  float shoulder=(1.-smoothstep(.2,.76,abs(ljSlope)))*(1.-high);
  diffuseColor.rgb*=mix(vec3(1.036,1.04,.955),vec3(.658,.911,.93),high);
@@ -206,7 +234,10 @@ function landFinish(isRoad){
  const paint=new T.MeshLambertMaterial({vertexColors:!isRoad,color:isRoad?'#7c827e':'#ffffff',polygonOffset:true,polygonOffsetFactor:isRoad?-4:-1,polygonOffsetUnits:isRoad?-4:-1})
  paint.onBeforeCompile=s=>{
   const sky=B.Climate
-  if(sky?.shared)Object.assign(s.uniforms,sky.uniforms)
+  if(sky?.shared){
+   Object.assign(s.uniforms,sky.uniforms)
+   sky.sunlight(s,'ljWorld')
+  }
   s.vertexShader='attribute vec2 ljSurface;varying vec2 ljPath;varying vec3 ljWorld;varying float ljSlope;\n'+s.vertexShader.replace('#include <begin_vertex>',`
     #include <begin_vertex>
     ljWorld=(modelMatrix*vec4(transformed,1.)).xyz;ljPath=ljSurface;ljSlope=normal.y;
@@ -214,13 +245,18 @@ function landFinish(isRoad){
   s.fragmentShader=(sky?.shared||'')+landCommon+s.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\n'+(isRoad?paveShade:earthShade))
   if(!isRoad)s.fragmentShader=s.fragmentShader.replace('float ljMottle=.823','float ljMottle=.823-.024*ljPath.x')
   if(isRoad)s.vertexShader=s.vertexShader.replace('varying float ljSlope;','').replace('ljSlope=normal.y;','')
+  else s.fragmentShader=s.fragmentShader.replace('#include <lights_fragment_end>',
+   '#include <lights_fragment_end>\n reflectedLight.indirectDiffuse*=1.-.487*ljFoot;')
   if(sky?.shared)s.fragmentShader=s.fragmentShader.replace('#include <opaque_fragment>',`
-    outgoingLight+=${isRoad?'ycRoad':'ycDirect'}(ljWorld,diffuseColor.rgb,reflectedLight.indirectDiffuse);
+    outgoingLight+=${isRoad?'ycRoad(ljWorld,diffuseColor.rgb,reflectedLight.indirectDiffuse)':
+     'ycLit(ljWorld,diffuseColor.rgb,inverseTransformDirection(normal,viewMatrix),reflectedLight.indirectDiffuse)'};
     float ljWet=ycRain.y;
     outgoingLight*=mix(vec3(1.),vec3(.641,.791,.752),ljWet);
     ${isRoad?`float ljSheen=smoothstep(.31,.78,.72*ljTone+.28*ljCoarse)*ljWet;
       outgoingLight+=ljSheen*mix(vec3(.058,.094,.132),vec3(.013,.018,.028),ycSky.x);
-      outgoingLight+=ycSky.y*vec3(.119,.098,.064)*ljEdge*(.73+.27*ljGrain)+ycSky.y*vec3(.176,.093,.018)*ljDash*ljLateral;
+      // Road paint is reflective. On an empty hillside it has no power
+      // of its own. Let the cycle headlamp and the sky supply its light.
+      outgoingLight*=1.+ycSky.y*(.13*ljEdge+.192*ljDash*ljLateral);
       ` : ''}
     #include <opaque_fragment>`)
  }
@@ -316,20 +352,68 @@ function init(v){
  ground=new T.Mesh(terrain,landFinish(false));ground.name=terrain.name
  road=new T.Mesh(paving,landFinish(true));road.name=paving.name
  ground.receiveShadow=road.receiveShadow=true
+ // The shadow map records the descending face behind a ridge. Avoid
+ // redrawing the sun-facing surface into its own shadow on steep cuts.
+ ground.castShadow=road.castShadow=true
+ ground.material.shadowSide=road.material.shadowSide=T.BackSide
  ground.renderOrder=-2;road.renderOrder=-1
  root.add(ground,road)
  installGuard()
  view.town.add(root);update(0,B.player)
  return root
 }
+// Projected bounds of the fixed survey, including both crown LODs.
+// [left, right, bottom, top, lowest flat projection, highest Y, lowest
+// flat V + slope * U, optional slope]. Bounds round outwards. The last diagonal follows the
+// southern shoulder of the ridge just above the Anji waterfront.
+const ridge=[-36,42,-11,42,-11,28,-16]
+let left,right,bottom,top,su,sv,valid,lit
+function lens(){
+ const c=view.camera,a=c?.matrixWorldInverse?.elements,k=B.Climate?.sunOffset
+ lit=view.sun?.intensity>0
+ // Guard the fixed 36° / 34° axes and the viewport. Unusual cameras
+ // and test views without a lens simply keep their original groups.
+ valid=c?.isOrthographicCamera&&c.zoom===1&&!c.view?.enabled&&a&&
+  abs(a[0]-.809017)+abs(a[8]+.587785)+abs(a[1]+.328685)+abs(a[5]-.829038)+abs(a[9]+.452397)<.00001&&
+  (!lit||k?.y>1)
+ if(!valid)return
+ left=c.left-a[12];right=c.right-a[12];bottom=c.bottom-a[13];top=c.top-a[13]
+ // A ray travelling DOWN by one metre, in the camera's U/V basis.
+ su=lit?-(a[0]*k.x+a[8]*k.z)/(k.y-1):0
+ sv=lit?-a[5]-(a[1]*k.x+a[9]*k.z)/(k.y-1):0
+}
+function reaches(bounds,cast=true,held=false){
+ if(!valid)return true
+ const pad=held?2.3:1.15,L=left-pad,R=right+pad,D=bottom-pad,U=top+pad
+ const x=bounds[0],X=bounds[1],y=bounds[2],Y=bounds[3],diag=bounds[6],k=bounds[7]??.5
+ if(x<=R&&X>=L&&y<=U&&Y>=D&&diag<=U+k*R)return true
+ if(!lit||!cast)return false
+ // Sweep the whole group to Y = -2.5, below the -0.837 water datum.
+ // A flat lower support avoids projecting every point as though it were
+ // simultaneously at the bottom of the image and the top of the hill.
+ const h=bounds[5],fall=h+2.5
+ if(x+min(0,su)*fall>R||X+max(0,su)*fall<L||Y+max(0,sv)*fall<D)return false
+ const low=min(y,bounds[4]+min(0,.829+sv)*h+sv*2.5-.25)
+ const d=sv+k*su
+ return low<=U&&diag+min(0,.829+d)*h+min(0,d)*2.5-.25<=U+k*R
+}
+function fit(o,bounds,enabled=true){
+ const show=enabled&&reaches(bounds,o.castShadow,o.visible)
+ if(show&&!o.visible&&lit&&o.castShadow)view.relight?.()
+ o.visible=show
+}
 function update(dt,player){
  if(!root)return
  const m=view.mid||player
- root.visible=!B.state?.opening&&(!m||Math.hypot(m.x+4,m.z+12)<max(view.w||44,view.h||30)*1.36+51||!!B.Grove?.reachesView?.())
- if(!root.visible)return
-
+ if(B.state?.opening||m&&Math.hypot(m.x+4,m.z+12)>=max(view.w||44,view.h||30)*1.36+51&&!B.Grove?.reachesView?.()){
+  root.visible=false;return
+ }
+ lens()
+ const show=reaches(ridge,true,root.visible)
+ if(show&&!root.visible&&lit)view.relight?.()
+ root.visible=show
 }
 B.Scenery?.terrain(cell,index,height)
-B.Longjing={init,update,height,contact,trail,width:3.3,loop,summitIndex,descent,get safety(){return detail},get root(){return root},get ground(){return ground},get road(){return road}}
+B.Longjing={init,update,reaches,fit,height,contact,trail,width:3.3,loop,summitIndex,descent,get safety(){return detail},get root(){return root},get ground(){return ground},get road(){return road}}
 })()
 

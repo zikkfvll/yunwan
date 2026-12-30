@@ -67,7 +67,7 @@ function altitude(u,d,info){
  const mass=max(.36,crest+foothill+rug*(.31+.042*crest))*toe
  return sea+(mass<12?mass:12+3.47*Math.tanh((mass-12)/3.47))
 }
-function hills(){
+function* hills(){
  const p=[],uv=[],co=[],faces=[]
  const at=(u,d,y,t,kind,seed,light)=>{
   p.push(C*u-S*d,y,-S*u-C*d)
@@ -82,6 +82,7 @@ function hills(){
  for(let t=.36;t<65;t+=.50+1.96*smooth(3,49,t))ts.push(t)
  const n=xs.length
  for(let j=0;j<ts.length;j++)for(let i=0;i<n;i++){
+  if(!i&&j%6===0)yield
   const u=xs[i]+(hash(i,j+235)-.5)*.188,info=contour(u)
   const t=ts[j]+(j<=5?0:(hash(i+47,j+73)-.5)*.205)
   const d=info.coast+t,h=altitude(u,d,info),k=p.length/3
@@ -97,6 +98,7 @@ function hills(){
  // Samples lie directly inside surveyed triangles, including on steep banks.
  const count=faces.length
  for(let k=0;k<count;k+=3){
+  if(k%4608===0)yield
   const a=faces[k],b=faces[k+1],c=faces[k+2]
   const t=(uv[2*a]+uv[2*b]+uv[2*c])/3
   if(t<.025||t>25)continue
@@ -163,6 +165,7 @@ function hills(){
   }
   for(const v of [a,b,c])co[3*v+1]=max(-1.86,co[3*v+1]-.87)
  }
+ yield
  const g=new T.BufferGeometry()
  g.setAttribute('position',new T.Float32BufferAttribute(p,3))
  g.setAttribute('ljSurface',new T.Float32BufferAttribute(uv,2))
@@ -333,7 +336,8 @@ function frame(){
  root.geometry.setDrawRange(begin,end-begin)
  return true
 }
-function init(v){
+function init(v){for(const _ of assemble(v)){}return root}
+function* assemble(v){
  if(root||!v?.town)return root
  view=v
  const env=B.Climate?.uniforms
@@ -343,7 +347,9 @@ function init(v){
   ridgeFog:{value:new T.Color()},reveal:{value:1}}
  const m=new T.ShaderMaterial({uniforms,vertexShader,fragmentShader,vertexColors:true,
   transparent:true,depthWrite:true,side:T.FrontSide,toneMapped:false})
- root=new T.Mesh(hills(),m);strips(root.geometry);root.name='杭州 · 湖山烟岚'
+ const g=yield* hills()
+ yield
+ root=new T.Mesh(g,m);strips(g);root.name='杭州 · 湖山烟岚'
  root.renderOrder=-3;view.town.add(root);update(0)
  return root
 }
@@ -356,5 +362,5 @@ function update(){
  u.ridgeFog.value.set(view.scene?.fog?.color??0xe0e9da).convertLinearToSRGB()
  u.reveal.value=amount
 }
-B.Peaks={init,update,get root(){return root}}
+B.Peaks={init,assemble,update,get root(){return root}}
 })()

@@ -4,7 +4,26 @@
 if(!window.THREE)return
 const {T,make,V,materials:{sheet,bright}}=ModelKit,{plan,Nav,rng,garden,state,settings}=Bay
 const {sin,cos,PI,ceil,floor,max,min,abs,hypot}=Math,half=PI/2,seed=rng(6718);
-const clock={value:0},field=new T.TextureLoader().load('data:image/png;base64,'+garden.field);
+// Decode the survey as numerical data. In particular, the alpha channel
+// measures distance to the kerb and must never premultiply the ground RGB.
+const maps=[],pending=[]
+function numericMap(payload){
+ const texture=new T.Texture()
+ maps.push(texture)
+ async function read(){
+  if(typeof createImageBitmap==='function'){
+   try{
+    const blob=new Blob([Bay.bytes(payload)],{type:'image/png'})
+    texture.image=await createImageBitmap(blob,{premultiplyAlpha:'none',colorSpaceConversion:'none',imageOrientation:'none'})
+   }catch{}
+  }
+  if(!texture.image)texture.image=await new T.ImageLoader().loadAsync('data:image/png;base64,'+payload)
+  texture.needsUpdate=true
+ }
+ pending.push(read())
+ return texture
+}
+const clock={value:0},field=numericMap(garden.field)
 field.flipY=false;field.generateMipmaps=true;field.minFilter=T.LinearMipMapLinearFilter;field.magFilter=T.LinearFilter;
 garden.field='';const mats=new Map()
 const ink=`
@@ -27,9 +46,10 @@ function lanterns(level=1){
 const lens={value:new T.Vector4(0,0,1/96,0)},stamp={value:null},leafWake={value:new T.Vector4(-500,-500,0,0)}
 const railLine={value:new T.Vector4(0,-500,1,0)},trainArc={value:new T.Vector3(0,1,0)}
 const landmarks={value:new T.Vector2()},detail={value:1}
+const sunHalf={value:new T.Vector3(0,.767,.641)},mirrorSun={value:new T.Vector4(-.515,.756,.411,1)}
 function datumMap(name,tile){
  if(!assets[name])return {value:field}
- const sampler=new T.TextureLoader().load('data:image/png;base64,'+assets[name])
+ const sampler=numericMap(assets[name])
  sampler.flipY=false
  if(tile)sampler.wrapS=sampler.wrapT=T.RepeatWrapping
  sampler.magFilter=T.LinearFilter;sampler.minFilter=T.LinearMipmapLinearFilter
@@ -51,6 +71,7 @@ const tidePars=`
  uniform sampler2D spectrum,shoal,shelf,mirror;
  uniform vec4 frame,leafWake,trail,railLine;
  uniform vec3 trainArc;
+ uniform vec3 sunHalf;
  uniform vec2 landmarks;
  uniform float detail,litMirrors;
  // Right and back of the fixed orthographic camera. A small off-axis wind
@@ -91,9 +112,12 @@ const water=`
  vec2 uv=(p+vec2(60.,64.))/vec2(320.,160.);
  vec3 bed=texture2D(shelf,uv).rgb;
  float shore=texture2D(field,uv).g;
- float sunlight=smoothstep(.085,.555,reflectedLight.directDiffuse.r);
  #ifdef YUN_CLIMATE
-  sunlight=min(sunlight,ycSun);
+  // Only the shadowed key penetrates to the bed. A horizon-level sun
+  // loses energy at the surface, even on the unshaded side of the pier.
+  float sunlight=ycIncident*(.22+.78*smoothstep(.01,.765,ycSunDir.y));
+ #else
+  float sunlight=smoothstep(.085,.555,reflectedLight.directDiffuse.r);
  #endif
  float creek=oval(p,vec2(23.,58.),vec2(28.,23.));
  float pool=oval(p,vec2(77.,48.78),vec2(25.,10.));
@@ -152,7 +176,7 @@ const water=`
  // Lit gravel in the stream bed; focused light dies off quickly with depth.
  float caustic=wind.b*.61+capillary.b*.39;
  lagoon*=1.+(grit.r-.505)*clear*.874;
- lagoon+=vec3(.147,.18,.101)*(caustic-.17)*clear*(.32+.68*sunlight);
+ lagoon+=vec3(.147,.18,.101)*(caustic-.17)*clear*sunlight*(1.-.87*bed.b);
  float boat=wakes(p);
  float margin=max(shore,bed.g);
  float obstacle=max(bed.g,1.-smoothstep(-.07,1.03,boat));
@@ -162,7 +186,8 @@ const water=`
  // Thin, broken contact film on the water side of the masonry. Small
  // secondary ripples radiate from submerged stones and boat hulls.
  float rim=margin+.066*slope.x+.074*(grit.b-.5)+.021*sin(t*1.07+base.x*3.34);
- float tide=band(.008,.044,rim-.795)*smoothstep(.36,.72,wind.b*.52+grit.g);
+ float filmAA=min(.15,.48*fwidth(rim));
+ float tide=band(.008,.044+filmAA,rim-.795)*(.044/(.044+filmAA))*smoothstep(.36,.72,wind.b*.52+grit.g);
  float wavefront=cos(23.*obstacle+3.2*t+2.4*slope.x+wash.x*9.);
  float ring=smoothstep(.81,.985,wavefront)*smoothstep(.16,.36,obstacle)*(1.-smoothstep(.6,.88,obstacle));
  ring*=smoothstep(.28,.715,grit.g+.42*wind.b);
@@ -178,7 +203,11 @@ const water=`
  vec4 r=texture2D(mirror,refl);
  if(detail>.5)r=mix(r,texture2D(mirror,refl+(.31*offset+.054*W)*frame.z),.41);
  float coverage=frame.w*(1.-smoothstep(.455,.493,max(abs(refl.x-.5),abs(refl.y-.5))));
- float fresnel=clamp(.43+.81*slope.y+.128*clear+.087*wall,.19,.76);
+ // The horizontal slope is measured towards the camera. On the reverse
+ // face the sky reflection increases at the grazing angle, not at normal
+ // incidence. Keep the underlying gravel visible in quiet shallows.
+ float grazing=clamp(.441-.79*slope.y,.06,.82);
+ float fresnel=clamp(.249+.74*grazing*grazing+.074*wall-.05*clear,.19,.76);
  float reflected=coverage*fresnel;
  vec3 reflectedDye=r.rgb*vec3(.91,.936,.887)+vec3(.009,.055,.066)*r.a;
  lagoon=lagoon*(1.-r.a*reflected)+reflectedDye*reflected;
@@ -211,11 +240,15 @@ const water=`
  float gleam=clamp(.35+wash.x*1.33+.58*drift.x+.48*haze,0.,1.);
  float lacquer=(skyEdge-.426)*(.063+.061*openSea);
  lagoon+=vec3(.47,1.,1.)*lacquer*(.36+.64*sun)*(1.-.74*wall);
+ // Keep broad cool glints from the sky. A sharp warm flash requires a
+ // facet facing the halfway vector between the viewer and the real sun.
  float brightSide=slope.y+.30*slope.x+.054*(grit.b-.5);
+ float facet=(sunHalf.y+1.43*dot(bend,sunHalf.xz))*inversesqrt(1.+2.045*dot(bend,bend));
  float fleck=smoothstep(.215,.34,brightSide)*(.24+.76*gleam);
- float fleckTip=smoothstep(.303,.419,brightSide)*smoothstep(.264,.823,gleam);
- lagoon=mix(lagoon,vec3(.849,.943,.923),fleck*(.11+.27*sun)*(1.-.74*r.a));
- lagoon+=vec3(.417,.332,.201)*fleckTip*sun;
+ float fleckTip=smoothstep(.948,.996,facet)*smoothstep(.284,.822,gleam);
+ float clearRay=(1.-.74*r.a*coverage)*(1.-nearMask);
+ lagoon=mix(lagoon,vec3(.849,.943,.923),fleck*(.112+.162*sun)*clearRay);
+ lagoon+=vec3(.341,.297,.204)*fleckTip*sun*clearRay;
  lagoon=mix(lagoon,vec3(.67,.846,.735),(.173*tide+.116*ring)*(.46+.54*sun));
  #ifdef YUN_CLIMATE
   // The horizon tint is reflected in the waves, while the island and rail
@@ -224,7 +257,7 @@ const water=`
   float ycExposure=(1.-.75*r.a*coverage)*(1.-nearMask)*(.46+.54*air);
   vec3 ycGold=ycSky.z*vec3(.879,.302,.078)+ycSky.w*vec3(.581,.298,.254);
   lagoon*=vec3(1.,1.-ycSky.z*.335,1.-ycSky.z*.273);
-  lagoon+=ycGold*ycExposure*(.066+.184*ycFace+.58*fleck);
+  lagoon+=ycGold*ycExposure*(.059+.123*ycFace+.226*fleck+sun*(.189*ycFace+.41*fleckTip));
   lagoon=mix(lagoon,lagoon*vec3(.225,.207,.376)+vec3(.003,.008,.019),ycSky.x);
   lagoon+=vec3(.11,.19,.29)*ycSky.x*ycExposure*(.079*ycFace+.31*fleck);
   if(ycRain.x>.001){
@@ -269,9 +302,32 @@ const water=`
 
 const turf=`
  float growth=fb(v*.49)+.33*fb(v*1.25);
- float small=fb(floor(v*7.83)*.838);
- diffuseColor.rgb*=.852+.099*small+.195*growth+.131*fb(v*3.4);
+ float small=fb(mat2(.739,.674,-.674,.739)*v*8.43);
+ float blades=fb(v*3.4);
+ diffuseColor.rgb*=.967+.195*growth+(.081*(small-.5)+.131*(blades-.5))*localDetail;
  diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(.69,.85,.77),smoothstep(.655,1.12,growth));
+ // Clipped lawn. Cluster the narrow leaves in the same world-space
+ // patches as the older turf. Integrate across the screen footprint so
+ // highlights do not shimmer or turn into a tiled pattern on zoom-out.
+ vec2 lay=mat2(.873,.488,-.488,.873)*v;
+ vec2 crop=lay*vec2(5.67,4.75)+vec2(.59*blades,.82*growth);
+ vec2 span=fwidth(crop);
+ float fibreDetail=1.-smoothstep(.151,.576,max(span.x,span.y));
+ if(fibreDetail>.001){
+   vec2 cell=floor(crop);
+   float a=grain(cell),b=fract(a*73.771);
+   vec2 q=fract(crop)-.5-.47*(vec2(a,b)-.5);
+   float t=q.y+.125;
+   float x=q.x-t*(.83*(a-.5)+.49*(growth-.64));
+   float fan=abs(abs(x)-max(.0,t)*(.25+.38*b));
+   float tip=1.-smoothstep(.03,.268+.116*b,t);
+   float aa=max(.031,span.x*.63);
+   float leaf=(1.-smoothstep(.012,.012+aa,fan))*smoothstep(-.068,.012,t)*tip;
+   float tuft=fibreDetail*smoothstep(.31,.713,blades+.195*a)*min(1.,.165/aa);
+   float duff=smoothstep(.647,.903,b+.193*(.6-growth));
+   vec3 sprout=mix(vec3(.258,.223,.069),vec3(.374,.19,.016),duff);
+   diffuseColor.rgb*=1.+tuft*(sprout*leaf-.163*(1.-smoothstep(.0,.205,length(vec2(x,t)))));
+ }
  diffuseColor.rgb*=1.-.48*fields.r-.32*fields.b;
 `
 const paver=`
@@ -299,28 +355,70 @@ const paver=`
    diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(.724,.893,1.)+vec3(.085,.109,.114),slick*.69);
  #endif
 `
+// A single-channel history of the swept tyre paths. Derive it from the
+// same front and rear axles as the traffic solver, including the inward
+// track of a rear wheel at a bend. No updates on the animation thread.
+const polish={value:null}
+function* tracks(cars){
+ if(!cars?.length||polish.value)return
+ const w=1024,h=640,field=new Uint8Array(w*h)
+ for(const {wheels,route:{poses}} of cars){
+  for(const wheel of wheels){
+   for(let j=0;j<poses.length;j+=2){
+    const p=poses[j],x=4*(p.x+p.v*wheel.x+p.u*wheel.z)-.5
+    const y=4*(64+p.z-p.u*wheel.x+p.v*wheel.z)-.5
+    const cx=floor(x+.5),cy=floor(y+.5)
+    if(cx<3||cy<3||cx>=w-3||cy>=h-3)continue
+    for(let b=cy-3;b<=cy+3;b++){
+     const r=1-(b-y)*(b-y)*.09375
+     if(r<=0)continue
+     for(let a=cx-3;a<=cx+3;a++){
+      const t=r-(a-x)*(a-x)*.09375
+      if(t>0)field[b*w+a]=max(field[b*w+a],255*t*t*t)
+     }
+    }
+   }
+  }
+  yield
+ }
+ const map=new T.DataTexture(field,w,h,T.RedFormat)
+ map.name='街巷 · 轮迹';map.magFilter=T.LinearFilter
+ map.generateMipmaps=true;map.minFilter=T.LinearMipmapLinearFilter
+ map.needsUpdate=true;polish.value=map;maps.push(map)
+}
 // Fine mineral grains and irregular wheel polish replace the footpath
 // joints on traffic lanes. Markings share the ground's rain and lamp field.
 const aggregate=`
- float detail=1.-smoothstep(.018,.144,length(fwidth(v)));
+ float detail=1.-smoothstep(.018,.122,length(fwidth(v)));
  float speck=grain(floor(v*37.));
  float wet=fb(v*1.57);
  float grout=0.;
  float fibre=fb(v*2.52);
  diffuseColor.rgb*=.834+.106*fb(v*.387)+.079*fibre+.057*wet+detail*(speck-.5)*.159;
  diffuseColor.rgb*=1.-.29*fields.r-.12*fields.b;
+ // Stone aggregate burnishes under repeated loads. Expose the darker
+ // substrate through road paint in the same places. Leave drains intact.
+ float ytPath=texture2D(ytTrack,(v+vec2(0.,64.))/vec2(256.,160.)).r;
+ float ytWear=ytPath*localDetail*(.48+.34*wet+.38*fibre);
+ if(ytBinder>1.5){
+  float chip=smoothstep(.62,.95,speck*.52+.48*wet)*detail;
+  float rubbed=ytWear*(.184+.38*chip)+.065*chip;
+  diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.17,.192,.187),rubbed);
+ }else if(ytBinder>.5){
+  diffuseColor.rgb*=1.-ytWear*(.094+.05*fibre);
+ }
 `
 // The signed distance belongs to the pavement triangle survey. All apparent
 // bevels remain flush with the walkable plane, including bridge approaches.
 const grassEdge=`
  float d=abs(setback);
- float seed=fb(v*4.26);
+ float seed=mix(.5,blades,localDetail);
  float verge=1.-smoothstep(.012,.46+.18*seed,d);
  float worn=verge*(.54+.46*seed);
  float bank=smoothstep(.746,.99,fields.g)*(.6+.4*seed);
  float cut=1.-smoothstep(.024-pixel,.115+pixel,d);
  diffuseColor.rgb*=1.-localDetail*(.225*cut+.188*verge+.191*bank);
- diffuseColor.rgb*=mix(vec3(1.),vec3(1.12,.937,.793),worn);
+ diffuseColor.rgb*=mix(vec3(1.),vec3(1.12,.937,.793),worn*localDetail);
  diffuseColor.rgb+=vec3(.011,.009,.001)*(seed-.47)*(.51+verge)*localDetail;
 `
 const stoneEdge=`
@@ -362,15 +460,23 @@ function material(kind,city){
  const program=paverTile?'stone'+def:paint&&kind!=='edge'?'mark':kind
  m.onBeforeCompile=s=>{
   s.uniforms.field={value:field};s.uniforms.julian=clock
+  if(asphalt||paint){
+   s.uniforms.ytTrack=polish
+   s.uniforms.ytBinder={value:asphalt?1:kind==='ivory'||kind==='amber'?2:0}
+  }
   const climate=Bay.Climate,sky=climate?'#define YUN_CLIMATE\n'+climate.shared:''
-  if(climate)Object.assign(s.uniforms,climate.uniforms)
+  if(climate){
+   Object.assign(s.uniforms,climate.uniforms)
+   climate.sunlight(s,'groundPosition')
+  }
   s.vertexShader='varying vec3 groundPosition;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n groundPosition=(modelMatrix*vec4(transformed,1.)).xyz;')
   if(kind==='water'){
-    Object.assign(s.uniforms,{spectrum:waves,shoal,shelf,mirror:stamp,frame:lens,leafWake,trail,railLine,trainArc,landmarks,detail,litMirrors})
+    Object.assign(s.uniforms,{spectrum:waves,shoal,shelf,mirror:stamp,frame:lens,leafWake,trail,railLine,trainArc,landmarks,detail,litMirrors,sunHalf})
     s.fragmentShader=sky+ink+tidePars+weatherShader(s.uniforms)+s.fragmentShader.replace('#include <opaque_fragment>',water+'\n#include <opaque_fragment>')
     return
   }
-  s.fragmentShader=sky+ink+s.fragmentShader.replace('#include <color_fragment>',def+`
+  const traffic=asphalt||paint?'uniform sampler2D ytTrack; uniform float ytBinder;\n':''
+  s.fragmentShader=sky+ink+traffic+s.fragmentShader.replace('#include <color_fragment>',def+`
    vec2 v=groundPosition.xz;vec4 survey=texture2D(field,(v+vec2(60.,64.))/vec2(320.,160.));
    vec3 fields=survey.rgb;
    float setback=(survey.a*255.-191.)*.01;
@@ -385,17 +491,29 @@ function material(kind,city){
     ${kind==='earth'?`
     outgoingLight*=mix(vec3(1.),vec3(.704,.824,.805),ycRain.y);
     `:`
-    float puddling=smoothstep(.39,.724,.62*wet+.38*fb(v*vec2(.806,1.57)));
-    float varnish=ycRain.y*(.341+.659*puddling)*(1.-grout);
+    // Water pools along the gutter. Recessed joints take up the moisture
+    // first, but break the mirror. Nearby planting screens reflected sky.
+    float gutter=1.-smoothstep(.045,.326,abs(setback));
+    float pooling=.62*wet+.38*fb(v*vec2(.806,1.57))+.104*gutter;
+    float puddling=smoothstep(.405,.732,pooling);
+    float wetFilm=ycRain.y*(.312+.688*puddling);
+    float varnish=wetFilm*(1.-grout);
+    ${asphalt||paint?'if(ytBinder>.5)varnish*=1.+.135*ytWear;':''}
+    float skyOpen=1.-min(.79,.594*fields.r+.444*fields.b);
     vec3 patina=mix(vec3(.113,.175,.215),vec3(.018,.039,.065),ycSky.x);
-    outgoingLight=outgoingLight*(1.-varnish*.39)+patina*varnish;
+    outgoingLight=outgoingLight*(1.-wetFilm*.386)+patina*varnish*skyOpen;
     if(ycSky.y>.002){
-     vec2 displacement=vec2(.588,.809)*(.37*wet+.113*speck-.23);
+     vec2 displacement=vec2(.588,.809)*(.37*(wet-.5)+.102*(speck-.5)*localDetail);
      float reflection=texture2D(ycLamps,ycUV(v+displacement)).g;
      // The wet reflection loses only its direct lamp component.
      float visible=1.-ycPassing(groundPosition).r;
      outgoingLight+=ycAmber(.59*reflection*visible*ycSky.y*varnish);
     }
+    ${asphalt||paint?`
+    if(ycEchoCount>0){
+     float ripple=clamp(.529*speck+.471*fibre,0.,1.);
+     outgoingLight+=ycRoadImage(v,puddling,ripple,localDetail)*varnish;
+    }`:''}
     `}
    }
    #include <opaque_fragment>`)
@@ -427,11 +545,18 @@ masonry.onBeforeCompile=s=>{
    float crack=1.-smoothstep(.006,.027,abs(groundPosition.y+.47+.024*(herb-.5)));
    float under=1.-smoothstep(.017,.093,abs(groundPosition.y+.192+.01*herb));
    float tide=1.-smoothstep(.009,.085,abs(groundPosition.y+.803+.033*(herb-.5)));
-   diffuseColor.rgb*=.862+.157*herb+.082*fb(pt*16.)+hf*(.117*tide-.103*crack-.242*under);
+   float pore=fb(pt*16.);
+   diffuseColor.rgb*=.903+.157*herb+hf*(.082*(pore-.5)+.117*tide-.103*crack-.242*under);
    diffuseColor.rgb*=mix(vec3(1.),vec3(.386,.601,.53),damp);
-   float bounce=texture2D(spectrum,pt*.153+julian*vec2(.011,-.026)).b;
-   diffuseColor.rgb+=vec3(.036,.106,.087)*bounce*damp;
  `)
+ if(Bay.Climate)s.fragmentShader=s.fragmentShader.replace('#include <opaque_fragment>',`
+   // Broken caustics bounce only from illuminated water. The stone's
+   // damp dark band remains when the projected sun is switched off.
+   if(ycIncident>.001&&hf>.02&&damp>.01){
+    float bounce=textureLod(spectrum,pt*.153+julian*vec2(.011,-.026),0.).b;
+    outgoingLight+=vec3(.036,.092,.076)*bounce*damp*hf*ycIncident;
+   }
+   #include <opaque_fragment>`)
 }
 
 function shore(city,loops){
@@ -535,6 +660,7 @@ function bridge(v){
 // when a neighbourhood arrives or the camera leaves the reusable region.
 const mirrorVS=`
  uniform vec4 frame;
+ uniform vec4 mirrorSun;
  uniform vec2 direction;
  varying vec4 stain;
  #ifdef CITY
@@ -559,14 +685,18 @@ const mirrorVS=`
    gl_Position=vec4(2.*(projected-frame.xy)*frame.z,altitude/18.-1.,1.);
    #ifdef CITY
      vec3 c=bayTint*bayTint*(.33+.63*occlusion);
-     if(finish.x==8.||finish.x==2.||finish.x==9.)
-      c+=vec3(1.,.54,.18)*evening*(finish.x==8.?1.2:.671);
    #else
      vec3 c=color;
    #endif
-   float lit=max(0.,dot(n,vec3(-.515,.756,.411)));
+   float lit=max(0.,dot(n,mirrorSun.xyz))*mirrorSun.w;
+   c*=.491+.71*lit+(.174+.086*n.y)*(1.-mirrorSun.w);
+   #ifdef CITY
+    // A lit pane is independent of which way its normal faces the sun.
+    if(finish.x==8.||finish.x==2.||finish.x==9.)
+     c+=vec3(1.,.54,.18)*evening*(finish.x==8.?1.2:.671);
+   #endif
    float alpha=(1.-smoothstep(6.,23.,altitude))*(1.-.15*smoothstep(0.,5.,altitude));
-   stain=vec4(c*(.491+.71*lit)*alpha,alpha);
+   stain=vec4(c*alpha,alpha);
  }
 `
 const mirrorFS=`
@@ -577,7 +707,7 @@ const reflections=new T.Scene(),observer=new T.OrthographicCamera(-1,1,1,-1,.1,1
 const projection={value:new T.Vector2(.87,1.20)}
 const inkPass=city=>new T.ShaderMaterial({
  defines:city?{CITY:1}:{},vertexShader:mirrorVS,fragmentShader:mirrorFS,
- uniforms:{frame:lens,direction:projection,evening:{value:0}},side:T.DoubleSide
+ uniforms:{frame:lens,direction:projection,evening:{value:0},mirrorSun},side:T.DoubleSide
 })
 const builtInk=inkPass(true),streetInk=inkPass(false),proxies=new WeakMap()
 const erase=new T.Color(),sphere=new T.Sphere(),clusters=[]
@@ -587,6 +717,16 @@ const erase=new T.Color(),sphere=new T.Sphere(),clusters=[]
 const rays=assets.rays&&globalThis.fflate?
  JSON.parse(new TextDecoder().decode(fflate.gunzipSync(Bay.bytes(assets.rays)))):{}
 delete assets.rays
+// A reflection has a linear target, no street fog and no scene lights.
+// Submit all three variants during the paper sequence before the first
+// shoreline is visible. No extra reflection is drawn.
+function mirrorMaterials(visit){
+ const g=waterObjects[0]?.children[0]?.geometry
+ if(!g)return
+ visit(new T.Mesh(g,builtInk),false,reflections)
+ visit(new T.Mesh(g,streetInk),false,reflections)
+ visit(new T.Mesh(g,streetInk),true,reflections)
+}
 function reflectedGeometry(e,g){
  if(!e||!g.index)return g
  const key=[e.active||e.kind,e.x,e.z,e.k.toFixed(4),e.root.rotation.y.toFixed(4),
@@ -639,7 +779,7 @@ function paintMirror(view){
  const size=economical?384:view.mobile?512:768
  const frozen=state.paused||Bay.test&&Bay.params?.has('freeze')
  const w=.5*view.w,h=.5*view.h/eye.y,f=lens.value
- const offset=(datum*hypot(eye.x,eye.z)-.5*((view.camera?.top||0)+(view.camera?.bottom||0)))/eye.y
+ const offset=view.planeShift?.(datum)??((datum-(view.focus?.y||0))*hypot(eye.x,eye.z)-.5*((view.camera?.top||0)+(view.camera?.bottom||0)))/eye.y
  const x=mid.x+offset*.587785,z=mid.z+offset*.809017
  const dx=x-f.x,dz=z-f.y,rx=.809017*w+.587785*h,rz=.587785*w+.809017*h
  const radius=max(rx,rz)
@@ -666,6 +806,15 @@ function paintMirror(view){
  // silhouette, then refresh any changed level of detail when the view settles.
  const evening=Bay.Climate?.uniforms.ycSky.value.y||0
  let key=arrived.size*137+Math.round(evening*16),pages=0
+ const dir=Bay.Climate?.uniforms.ycSunDir?.value,power=Bay.Climate?.sunVisibility??1
+ if(dir){
+  // Glints follow the light continuously. Quantize the static mirror only.
+  // Rotating an extinguished key at night cannot dirty the reflection cache.
+  sunHalf.value.addVectors(eye,dir).normalize()
+  mirrorSun.value.set(dir.x,dir.y,dir.z,power)
+  const band=Math.round(dir.x*power*24)+64*Math.round(dir.z*power*24)+4096*Math.round(power*24)
+  key=Math.imul(key,262144)+band|0
+ }
  for(const o of Bay.Models.instances){
    if(!o.page||o.rise<.96)continue
    key=Math.imul(key,31)+o.root.id|0
@@ -864,22 +1013,26 @@ function update(dt){
  landmarks.value.set(v.arrived.has(1)?1:0,v.arrived.has(3)?1:0)
  floatLeaf(dt)
  railway(v)
- paintMirror(v)
+ // The paper hides the entire shoreline through 48.2% of the opening.
+ // Keep its first reflection separate from the raised house and actors.
+ if(!state.opening||state.progress>=.321)paintMirror(v)
 }
 
-function create(group){
+function create(group){for(const _ of assemble(group)){}}
+function* assemble(group){
  Bay.Climate?.accent?.(masonry)
  const sea=new T.Mesh(new T.PlaneGeometry(2600,2600),material('water',0))
  sea.rotation.x=-half;sea.position.set(105,datum,18);sea.receiveShadow=true
  // Shade only visible water, after the opaque city has filled the depth buffer.
  sea.name='云湾 · 湖海';sea.renderOrder=9;group.add(sea)
- for(const o of plan.ground)plane(group,o.tri,o.name,o.city)
+ for(const o of plan.ground){plane(group,o.tri,o.name,o.city);yield}
  for(const [type,tris] of plan.traffic.patches)plane(group,tris,type,1)
  for(const [city,patches] of plan.traffic.districts||[])for(const [type,tris] of patches)plane(group,tris,type,city)
  for(const [c,type,tris] of garden.kerbs)plane(group,tris,type,c)
- for(const [c,loops] of plan.land)waterObjects.push(shore(c,loops))
- for(const b of deckData)waterObjects.push(bridge(b))
+ yield
+ for(const [c,loops] of plan.land){waterObjects.push(shore(c,loops));yield}
+ for(const b of deckData){waterObjects.push(bridge(b));yield}
  group.add(...waterObjects);margins(group);attachLeaf(group)
 }
-Bay.Terrain={create,clock,deckData,field,update,leaf,lanterns}
+Bay.Terrain={create,assemble,mirrorMaterials,tracks,clock,deckData,field,maps,ready:Promise.all(pending),update,leaf,lanterns}
 })()

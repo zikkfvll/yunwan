@@ -9,10 +9,41 @@ const design={"rows":"H4sIAAAAAAACEy1adVgcydMepqZ7cVlgHYu7XgKrE3d3d8/F3d3d3T25uF
 const height=J.height
 let root,view,tea,fine,leaf,wild
 function unzip(value){return window.fflate.gunzipSync(B.bytes(value))}
+// The survey marks the main footholds. Split the steep pitches only:
+// isolated stones on level ground and separate tracks stay separate.
+const risers=[]
+function splitStones(){
+ if(risers.length)return
+ const stones=design.steps
+ for(let i=1;i<stones.length;i++){
+  const [a,b,,w0,d0]=stones[i-1],[x,z,,w1,d1]=stones[i]
+  const u=x-a,v=z-b,s=Math.hypot(u,v)
+  if(s>.81||abs(height(x,z)-height(a,b))<.223)continue
+  const d=max(.152,min(.36,s-.471*(d0+d1)))
+  risers.push([a+.5*u,b+.5*v,Math.atan2(v,u),min(w0,w1)*.989,d])
+ }
+}
+function stairBeds(rgba){
+ splitStones()
+ const stones=design.steps
+ // Seat the stones in the existing metre survey. This is short-range
+ // soil contact only; the slab itself still casts its directional shadow.
+ for(const [x,z,t,w,d] of [...stones,...risers]){
+  const u=cos(t),v=sin(t),cx=(x+36)*5-.5,cz=(z+54)*5-.5
+  for(let j=floor(cz)-4;j<=cz+5;j++)for(let i=floor(cx)-4;i<=cx+5;i++){
+   const a=(i-cx)*.2,b=(j-cz)*.2
+   const dx=max(0,abs(a*u+b*v)-.5*d),dz=max(0,abs(b*u-a*v)-.5*w)
+   const q=max(0,1.-(dx*dx+dz*dz)*10.56),k=4*(j*320+i)
+   rgba[k]=max(rgba[k],154*q*q)
+   rgba[k+2]=max(rgba[k+2],138*q)
+  }
+ }
+}
 function stamp(){
  const raw=unzip(design.map)
  const rgba=new Uint8Array(320*400*4)
  for(let i=0,j=0;i<rgba.length;i+=4){rgba[i]=raw[j++];rgba[i+1]=raw[j++];rgba[i+2]=raw[j++];rgba[i+3]=255}
+ stairBeds(rgba)
  const t=new T.DataTexture(rgba,320,400,T.RGBAFormat,T.UnsignedByteType)
  t.minFilter=T.LinearMipmapLinearFilter;t.magFilter=T.LinearFilter;t.generateMipmaps=true;t.needsUpdate=true
  const mat=J.ground.material,f=mat.onBeforeCompile,key=mat.customProgramCacheKey()
@@ -39,87 +70,6 @@ function stamp(){
 }
 const {cos,sin,PI,sqrt,hypot}=Math
 const tau=2*PI
-const colours=new Map()
-function rgb(c){
- if(!colours.has(c))colours.set(c,new T.Color(c).toArray().map(n=>255*n))
- return colours.get(c)
-}
-function random(s){return ()=>((s=(Math.imul(s,1664525)+1013904223)>>>0)/4294967296)}
-function batch(){
- const p=[],c=[],ix=[]
- function v(x,y,z,tint,n=1){
-  const clr=rgb(tint)
-  p.push(x,y,z);c.push(min(255,.5+clr[0]*n),min(255,.5+clr[1]*n),min(255,.5+clr[2]*n))
-  return p.length/3-1
- }
- const tri=(a,b,d)=>ix.push(a,b,d)
- const quad=(a,b,d,e)=>ix.push(a,b,e,e,b,d)
- function finish(name,project=true){
-  const g=new T.BufferGeometry()
-  g.setAttribute('position',new T.Float32BufferAttribute(p,3))
-  g.setAttribute('color',new T.Uint8BufferAttribute(c,3,true))
-  g.setIndex(ix);g.computeVertexNormals();g.computeBoundingSphere()
-  const mat=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide})
-  B.Climate?.accent?.(mat)
-  const o=new T.Mesh(g,mat);o.receiveShadow=true;o.castShadow=project;o.name=name
-  root.add(o);return o
- }
- return {p,c,ix,v,tri,quad,finish}
-}
-// Narrow lanceolate leaves fold slightly down the midrib. A single
-// upright pair of new leaves marks the occasional fresh tea bud.
-function blade(b,x,y,z,t,r,s,h,tint,light=1){
- const a=cos(t)*r,d=sin(t)*r,i=sin(t)*s,j=-cos(t)*s
- const base=b.v(x,y,z,tint,.68*light),tip=b.v(x+a,y+h,z+d,tint,1.198*light)
- const l=b.v(x+a*.447+i,y+h*.598+.034,z+d*.447+j,tint,.927*light)
- const k=b.v(x+a*.477-i,y+h*.491+.017,z+d*.477-j,tint,light)
- b.quad(base,k,tip,l)
-}
-// A clipped hedge has a dark woody core with small, cool-green leaves on
-// the outer skirt. Hand-sorted highlights sit on irregular facets near the top.
-function twig(b,A,B,r,tint){
- const dx=B[0]-A[0],dz=B[2]-A[2],k=hypot(dx,dz)||1
- const x=dz*r/k,z=-dx*r/k
- const a=b.v(A[0]+x,A[1],A[2]+z,tint),d=b.v(A[0]-x,A[1],A[2]-z,tint)
- const e=b.v(B[0],B[1]+r*.454,B[2],tint),g=b.v(A[0],A[1]+r,A[2],tint)
- b.tri(a,d,e);b.tri(g,e,a);b.tri(g,d,e)
-}
-// Split rock runs diagonally along the local bedding. Four facets can
-// belong to one vein, but their bevels, damp edges and exposed tips vary.
-function outcrop(m,leaves,x,z,r,h,a,random){
- const n=r>.521?9:7,ax=cos(a),az=sin(a),origin=m.p.length/3
- const dark=['#5f6750','#656659','#5e6559','#5f665e'][floor(random()*4)]
- const side=['#8e8c7d','#969581','#88907e','#93937f'][floor(random()*4)]
- const lid=random()<.5?'#afa88d':'#ada689',moss=random()>.28?'#849355':'#768052'
- const pitch=.084+random()*.21,roll=.075+random()*.145,flat=.54+random()*.217
- const y0=height(x,z),angle=random()*tau
- const gain=.79+.219*random(),tip=h*(r>.882?.686:.777)
- const T=[x+r*.11*ax,y0+tip,z+r*.11*az]
- for(let j=0;j<n;j++){
-   const alpha=angle+tau*j/n+.37*(random()-.5),radius=r*(.738+.236*random())
-   const dx=cos(alpha)*radius,dz=sin(alpha)*radius*flat
-   const X=dx*ax-dz*az,Z=dx*az+dz*ax,Y=height(x+X,z+Z)
-   const bed=Y-.166
-   const top=max(Y+.037,y0+tip+(Y-y0)*.39+dx*pitch+dz*roll+.159*h*(random()-.5))
-   const lip=.641+.215*random(),layer=(top-Y)*(.413+.192*random())
-   const color=random()>.54?side:dark
-   const b=m.v(x+X*.91,bed,z+Z*.91,dark,gain*.691)
-   m.v(x+X,Y+layer-.006,z+Z,color,gain*.876)
-   m.v(x+X*.97,Y+layer+.013,z+Z,side,gain*.936)
-   m.v(x+X*.935,max(Y+.01,top-.143*r),z+Z*.935,side,gain)
-   m.v(x+X*lip,top,z+Z*lip,random()>.463?lid:moss,gain)
-   if(r>.48&&random()<.814){
-    const q=Math.atan2(Z,X)
-    for(let l=0;l<5;l++)blade(leaves,x+X*.83,Y-.044,z+Z*.83,q+1.62*(l*.51-1),.076+.181*random(),.033,.123+.245*random(),l%2?'#78994d':'#a0a74c')
-   }
- }
- const centre=m.v(...T,random()>.37?lid:moss,gain*1.095)
- for(let j=0;j<n;j++){
-  const a=origin+j*5,b=origin+((j+1)%n)*5
-  for(let t=0;t<4;t++)m.quad(a+t,a+t+1,b+t+1,b+t)
-  m.tri(centre,b+4,a+4)
- }
-}
 function outcropPaint(mat){
  const seal=stoneLettering()
  const old=mat.onBeforeCompile,k=mat.customProgramCacheKey()
@@ -157,6 +107,165 @@ function outcropPaint(mat){
  }
  mat.customProgramCacheKey=()=>k+'-tea-sandstone'
 }
+// Young tea shoots are yellow-green. Older, glossy leaves below the
+// cutting level sit in the shade, leaving the contour readable at distance.
+function hedgePaint(mat){
+ const old=mat.onBeforeCompile,key=mat.customProgramCacheKey()
+ mat.onBeforeCompile=function(s,r){
+  old.call(this,s,r)
+  s.vertexShader='varying vec3 teaWorld;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nteaWorld=position;')
+  s.fragmentShader=`
+  varying vec3 teaWorld;
+  float teaSeed(vec2 q){vec3 p=fract(q.xyy*vec3(.108,.091,.143));p+=dot(p,p.yzx+19.17);return fract((p.x+p.y)*p.z);}
+  float teaNoise(vec2 q){
+   vec2 g=floor(q),t=fract(q);t=t*t*(3.-2.*t);
+   return mix(mix(teaSeed(g),teaSeed(g+vec2(1.,0.)),t.x),mix(teaSeed(g+vec2(0.,1.)),teaSeed(g+1.),t.x),t.y);
+  }
+  `+s.fragmentShader.replace('#include <color_fragment>',`
+   #include <color_fragment>
+   vec2 q=teaWorld.xz+vec2(.424,.717)*teaWorld.y;
+   float leafA=teaNoise(q*6.96),leafB=teaNoise(q*vec2(18.21,15.75)+leafA);
+   float soft=1.-smoothstep(.054,.151,fwidth(q.x)+fwidth(q.y));
+   float glint=smoothstep(.547,.779,.657*leafA+.343*leafB);
+   diffuseColor.rgb*=.87+.235*leafA+soft*(.56*leafB-.291);
+   diffuseColor.rgb+=vec3(.062,.063,.009)*glint*soft;
+  `)
+ }
+ mat.customProgramCacheKey=()=>key+'-camellia-sinensis'
+}
+function stoneLettering(){
+ if(typeof document==="undefined")return new T.Texture()
+ const c=document.createElement('canvas')
+ c.width=704;c.height=352
+ const ctx=c.getContext('2d')
+ ctx.font='900 295px "Kaiti SC","STKaiti","KaiTi","STSong","Noto Serif CJK SC",serif'
+ ctx.textBaseline='middle';ctx.textAlign='center'
+ ctx.fillStyle='#ffffff';ctx.fillText('龙井',322,184,611)
+ ctx.fillStyle='#ea1800';ctx.fillRect(627,197,54,93)
+ ctx.fillStyle='#ffffcb';ctx.font='800 39px "STKaiti","Kaiti SC",serif'
+ ctx.fillText('西',654,222,45);ctx.fillText('湖',654,267,45)
+ const t=new T.CanvasTexture(c)
+ t.anisotropy=4
+ return t
+}
+// The hill worker shares this generator and the actual height index.
+// No camera, material, canvas or DOM crosses the worker boundary.
+function* field(T,height,{raw,design,risers}){
+const {cos,sin,PI,sqrt,hypot,min,max,floor,abs}=Math
+const tau=PI*2
+const colours=new Map()
+function rgb(c){
+ if(!colours.has(c))colours.set(c,new T.Color(c).toArray().map(n=>255*n))
+ return colours.get(c)
+}
+function random(s){return ()=>((s=(Math.imul(s,1664525)+1013904223)>>>0)/4294967296)}
+// Keep the r160 operation order: accumulate unnormalised face normals
+// using Float32 positions, then normalise once per vertex. Building these
+// alongside each row avoids a second, uninterruptible pass over all faces.
+function batch(capacity,faces){
+ let p=new Float32Array(capacity*3),normal=new Float32Array(p.length),colour=new Uint8Array(p.length)
+ let ix=capacity>65534?new Uint32Array(faces*3):new Uint16Array(faces*3)
+ let n=0,k=0,x0=Infinity,x1=-Infinity,y0=Infinity,y1=-Infinity,z0=Infinity,z1=-Infinity
+ function grow(a){const b=new a.constructor(a.length*2);b.set(a);return b}
+ function v(x,y,z,tint,gain=1){
+  if(n===p.length){p=grow(p);normal=grow(normal);colour=grow(colour)}
+  if(n===65535*3&&ix.BYTES_PER_ELEMENT===2)ix=new Uint32Array(ix)
+  const c=rgb(tint)
+  p[n]=x;p[n+1]=y;p[n+2]=z
+  colour[n]=min(255,.5+c[0]*gain);colour[n+1]=min(255,.5+c[1]*gain);colour[n+2]=min(255,.5+c[2]*gain)
+  x0=min(p[n],x0);x1=max(p[n],x1)
+  y0=min(p[n+1],y0);y1=max(p[n+1],y1)
+  z0=min(p[n+2],z0);z1=max(p[n+2],z1)
+  n+=3;return n/3-1
+ }
+ function tri(a,b,c){
+  if(k===ix.length)ix=grow(ix)
+  ix[k++]=a;ix[k++]=b;ix[k++]=c
+  a*=3;b*=3;c*=3
+  const x=p[c]-p[b],y=p[c+1]-p[b+1],z=p[c+2]-p[b+2]
+  const i=p[a]-p[b],j=p[a+1]-p[b+1],h=p[a+2]-p[b+2]
+  const nx=y*h-z*j,ny=z*i-x*h,nz=x*j-y*i
+  normal[a]+=nx;normal[a+1]+=ny;normal[a+2]+=nz
+  normal[b]+=nx;normal[b+1]+=ny;normal[b+2]+=nz
+  normal[c]+=nx;normal[c+1]+=ny;normal[c+2]+=nz
+ }
+ function quad(a,b,c,d){tri(a,b,d);tri(d,b,c)}
+ function* finish(name,project=true){
+  const centre=new T.Vector3((x0+x1)*.5,(y0+y1)*.5,(z0+z1)*.5)
+  let radius2=0
+  for(let i=0;i<n;i+=3){
+   if(i%6144===0)yield
+   const x=normal[i],y=normal[i+1],z=normal[i+2],inv=1/(sqrt(x*x+y*y+z*z)||1)
+   normal[i]=x*inv;normal[i+1]=y*inv;normal[i+2]=z*inv
+   const u=p[i]-centre.x,v=p[i+1]-centre.y,w=p[i+2]-centre.z
+   radius2=max(radius2,u*u+v*v+w*w)
+  }
+  const g=new T.BufferGeometry()
+  g.setAttribute('position',new T.BufferAttribute(p.subarray(0,n),3))
+  g.setAttribute('color',new T.BufferAttribute(colour.subarray(0,n),3,true))
+  g.setAttribute('normal',new T.BufferAttribute(normal.subarray(0,n),3))
+  g.setIndex(new T.BufferAttribute(ix.subarray(0,k),1))
+  g.boundingSphere=T.Sphere?new T.Sphere(centre,sqrt(radius2)):{center:centre,radius:sqrt(radius2)}
+  const o=new T.Mesh(g,null)
+  o.receiveShadow=true;o.castShadow=project;o.name=name
+  return o
+ }
+ return {get count(){return n/3},v,tri,quad,finish}
+}
+// Narrow lanceolate leaves fold slightly down the midrib. A single
+// upright pair of new leaves marks the occasional fresh tea bud.
+function blade(b,x,y,z,t,r,s,h,tint,light=1){
+ const a=cos(t)*r,d=sin(t)*r,i=sin(t)*s,j=-cos(t)*s
+ const base=b.v(x,y,z,tint,.68*light),tip=b.v(x+a,y+h,z+d,tint,1.198*light)
+ const l=b.v(x+a*.447+i,y+h*.598+.034,z+d*.447+j,tint,.927*light)
+ const k=b.v(x+a*.477-i,y+h*.491+.017,z+d*.477-j,tint,light)
+ b.quad(base,k,tip,l)
+}
+// A clipped hedge has a dark woody core with small, cool-green leaves on
+// the outer skirt. Hand-sorted highlights sit on irregular facets near the top.
+function twig(b,A,B,r,tint){
+ const dx=B[0]-A[0],dz=B[2]-A[2],k=hypot(dx,dz)||1
+ const x=dz*r/k,z=-dx*r/k
+ const a=b.v(A[0]+x,A[1],A[2]+z,tint),d=b.v(A[0]-x,A[1],A[2]-z,tint)
+ const e=b.v(B[0],B[1]+r*.454,B[2],tint),g=b.v(A[0],A[1]+r,A[2],tint)
+ b.tri(a,d,e);b.tri(g,e,a);b.tri(g,d,e)
+}
+// Split rock runs diagonally along the local bedding. Four facets can
+// belong to one vein, but their bevels, damp edges and exposed tips vary.
+function outcrop(m,leaves,x,z,r,h,a,random){
+ const n=r>.521?9:7,ax=cos(a),az=sin(a),origin=m.count
+ const dark=['#5f6750','#656659','#5e6559','#5f665e'][floor(random()*4)]
+ const side=['#8e8c7d','#969581','#88907e','#93937f'][floor(random()*4)]
+ const lid=random()<.5?'#afa88d':'#ada689',moss=random()>.28?'#849355':'#768052'
+ const pitch=.084+random()*.21,roll=.075+random()*.145,flat=.54+random()*.217
+ const y0=height(x,z),angle=random()*tau
+ const gain=.79+.219*random(),tip=h*(r>.882?.686:.777)
+ const T=[x+r*.11*ax,y0+tip,z+r*.11*az]
+ for(let j=0;j<n;j++){
+   const alpha=angle+tau*j/n+.37*(random()-.5),radius=r*(.738+.236*random())
+   const dx=cos(alpha)*radius,dz=sin(alpha)*radius*flat
+   const X=dx*ax-dz*az,Z=dx*az+dz*ax,Y=height(x+X,z+Z)
+   const bed=Y-.166
+   const top=max(Y+.037,y0+tip+(Y-y0)*.39+dx*pitch+dz*roll+.159*h*(random()-.5))
+   const lip=.641+.215*random(),layer=(top-Y)*(.413+.192*random())
+   const color=random()>.54?side:dark
+   const b=m.v(x+X*.91,bed,z+Z*.91,dark,gain*.691)
+   m.v(x+X,Y+layer-.006,z+Z,color,gain*.876)
+   m.v(x+X*.97,Y+layer+.013,z+Z,side,gain*.936)
+   m.v(x+X*.935,max(Y+.01,top-.143*r),z+Z*.935,side,gain)
+   m.v(x+X*lip,top,z+Z*lip,random()>.463?lid:moss,gain)
+   if(r>.48&&random()<.814){
+    const q=Math.atan2(Z,X)
+    for(let l=0;l<5;l++)blade(leaves,x+X*.83,Y-.044,z+Z*.83,q+1.62*(l*.51-1),.076+.181*random(),.033,.123+.245*random(),l%2?'#78994d':'#a0a74c')
+   }
+ }
+ const centre=m.v(...T,random()>.37?lid:moss,gain*1.095)
+ for(let j=0;j<n;j++){
+  const a=origin+j*5,b=origin+((j+1)%n)*5
+  for(let t=0;t<4;t++)m.quad(a+t,a+t+1,b+t+1,b+t)
+  m.tri(centre,b+4,a+4)
+ }
+}
 function bankGrass(m,b,x,z,r,rng){
  const n=3+floor(r*4),t=rng()*tau
  for(let j=0;j<n;j++){
@@ -166,7 +275,7 @@ function bankGrass(m,b,x,z,r,rng){
   const span=r*(.209+rng()*.112)
   const h=.091+.147*rng()
   for(let i=0;i<5;i++)blade(b,X,Y-.019,Z,s+i*tau/5,span,.036+span*.082,h*(.517+.406*rng()),i===4?'#b8b966':tone)
-  const n=m.p.length/3
+  const n=m.count
   for(let i=0;i<5;i++){
    const a=s+i*tau/5
    m.v(X+cos(a)*span,height(X+cos(a)*span,Z+sin(a)*span)-.036,Z+sin(a)*span,tone,.711)
@@ -188,7 +297,7 @@ function bank(m,b,x,z,r,kind,rng){
   const w=mass*(.37+.108*rng()),tall=(kind===1?1.49:.875)*w
   const tint=palette[j%2]
   if(kind!==1){
-   const base=m.p.length/3,n=6
+   const base=m.count,n=6
    for(let i=0;i<n;i++){
     const t=a+i*tau/n,q=w*(.786+.21*rng()),dx=q*cos(t),dz=q*sin(t),g=height(u+dx,v+dz)
     m.v(u+dx,g-.095,v+dz,palette[0],.63)
@@ -224,34 +333,8 @@ function bank(m,b,x,z,r,kind,rng){
  }
 }
 
-// Young tea shoots are yellow-green. Older, glossy leaves below the
-// cutting level sit in the shade, leaving the contour readable at distance.
-function hedgePaint(mat){
- const old=mat.onBeforeCompile,key=mat.customProgramCacheKey()
- mat.onBeforeCompile=function(s,r){
-  old.call(this,s,r)
-  s.vertexShader='varying vec3 teaWorld;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nteaWorld=position;')
-  s.fragmentShader=`
-  varying vec3 teaWorld;
-  float teaSeed(vec2 q){vec3 p=fract(q.xyy*vec3(.108,.091,.143));p+=dot(p,p.yzx+19.17);return fract((p.x+p.y)*p.z);}
-  float teaNoise(vec2 q){
-   vec2 g=floor(q),t=fract(q);t=t*t*(3.-2.*t);
-   return mix(mix(teaSeed(g),teaSeed(g+vec2(1.,0.)),t.x),mix(teaSeed(g+vec2(0.,1.)),teaSeed(g+1.),t.x),t.y);
-  }
-  `+s.fragmentShader.replace('#include <color_fragment>',`
-   #include <color_fragment>
-   vec2 q=teaWorld.xz+vec2(.424,.717)*teaWorld.y;
-   float leafA=teaNoise(q*6.96),leafB=teaNoise(q*vec2(18.21,15.75)+leafA);
-   float soft=1.-smoothstep(.054,.151,fwidth(q.x)+fwidth(q.y));
-   float glint=smoothstep(.547,.779,.657*leafA+.343*leafB);
-   diffuseColor.rgb*=.87+.235*leafA+soft*(.56*leafB-.291);
-   diffuseColor.rgb+=vec3(.062,.063,.009)*glint*soft;
-  `)
- }
- mat.customProgramCacheKey=()=>key+'-camellia-sinensis'
-}
-function hedgerows(m,b){
- const raw=unzip(design.rows),data=new DataView(raw.buffer,raw.byteOffset,raw.byteLength)
+function* hedgerows(m,b){
+ const data=new DataView(raw.buffer,raw.byteOffset,raw.byteLength)
  const palette=[
   ['#25442d','#3d7035','#508e49','#80ab51'],
   ['#354d2d','#567b32','#779e3c','#a4bb65'],
@@ -259,14 +342,15 @@ function hedgerows(m,b){
   ['#214a33','#35754a','#5b9449','#6faf58'],
   ['#294833','#487438','#77a04d','#9ebb53']]
  const rng=random(7831),profile=[[-.69,-.374,0],[-.96,.382,1],[-.989,.706,2],[-.687,.937,3],[-.21,1.011,3],[.28,1.006,3],[.717,.916,3],[.993,.638,2],[.921,.322,1],[.624,-.378,0]]
- let offset=0;const read=()=>{let n=data.getInt16(offset,true);offset+=2;return n}
+ let offset=0,stations=0;const read=()=>{let n=data.getInt16(offset,true);offset+=2;return n}
  const n=read(),np=profile.length
  for(let j=0;j<n;j++){
   const len=read(),family=read(),p=palette[family],gain=.858+.235*rng(),shift=rng()*5.41
   let before=-1
   for(let i=0;i<len;i++){
+   if(++stations%12===0)yield
    let x=read()/512,z=read()/512,nx=read()/16384,nz=read()/16384,w=read()/2048,h=read()/2048
-   const y=height(x,z),g=m.p.length/3,phase=shift+.566*i
+   const y=height(x,z),g=m.count,phase=shift+.566*i
    const seam=Math.pow(.5+.5*cos(phase*3.114+.581*sin(phase)),3.88)
    const wiggle=1-.213*seam+.066*sin(phase*1.36)+.062*sin(phase*4.66)
    const breadth=.977-.183*seam+.028*sin(phase*5.744)
@@ -279,7 +363,7 @@ function hedgerows(m,b){
     if(k>0&&before>=0)m.quad(before+k-1,g+k-1,g+k,before+k)
     if(c>1&&i>0&&i<len-1){
      if(c===3&&rng()<.73){
-       const r=.113+rng()*.136,base=b.p.length/3,spin=rng()*tau
+       const r=.113+rng()*.136,base=b.count,spin=rng()*tau
        for(let u=0;u<5;u++){
         const a=spin+tau*u/5
         b.v(X+cos(a)*r,Y-.05+.094*(rng()-.5),Z+sin(a)*r,p[rng()>.59?2:3],tint*(.706+rng()*.37))
@@ -312,7 +396,7 @@ function hedgerows(m,b){
 function slab(m,x,z,t,w,d,lift,rng,worn){
  const u=cos(t),v=sin(t),crag=worn?.867:.637
  const points=[[-1,-crag],[-.776,-1],[.81,-1],[1,-.582],[1,.738],[.74,1],[-.748,1],[-1,.735]]
- const n=points.length,base=m.p.length/3
+ const n=points.length,base=m.count
  const moss=rng()>.712
  const one=(a)=>a[floor(a.length*rng())]
  const side=one(['#686a5d','#696758','#716e5e','#635f55']),lid=worn?one(['#b3a78e','#aaa38e','#aca88e','#a69d82','#96927b']):one(moss?['#8b965d','#899154','#797f5a']:['#a5a288','#969481','#97917f','#8fa090'])
@@ -331,21 +415,6 @@ function slab(m,x,z,t,w,d,lift,rng,worn){
   m.quad(a,b,b+1,a+1);m.quad(a+1,b+1,b+2,a+2);m.tri(mid,b+2,a+2)
  }
 }
-function stoneLettering(){
- if(typeof document==="undefined")return new T.Texture()
- const c=document.createElement('canvas')
- c.width=704;c.height=352
- const ctx=c.getContext('2d')
- ctx.font='900 295px "Kaiti SC","STKaiti","KaiTi","STSong","Noto Serif CJK SC",serif'
- ctx.textBaseline='middle';ctx.textAlign='center'
- ctx.fillStyle='#ffffff';ctx.fillText('龙井',322,184,611)
- ctx.fillStyle='#ea1800';ctx.fillRect(627,197,54,93)
- ctx.fillStyle='#ffffcb';ctx.font='800 39px "STKaiti","Kaiti SC",serif'
- ctx.fillText('西',654,222,45);ctx.fillText('湖',654,267,45)
- const t=new T.CanvasTexture(c)
- t.anisotropy=4
- return t
-}
 function boulder(m){
  // The face inclines back slightly. Its inscription shares its own
  // material, including rainfall response and natural shadow.
@@ -354,7 +423,7 @@ function boulder(m){
  const n=points.length,c=cos(PI/5),s=sin(PI/5),r=random(978)
  const x=-16.51,z=-18.11,level=13.33
  const v=(a,h,d,t,l)=>m.v(x+c*a+s*d,level+h,z-s*a+c*d,t,l)
- const start=m.p.length/3,k=v(-.11,.769,.418-.769*.193,'#c6c0a5',.999)
+ const start=m.count,k=v(-.11,.769,.418-.769*.193,'#c6c0a5',.999)
  for(let j=0;j<n;j++){
   const [u,h]=points[j],t=.418-h*.193,b=.978+r()*.07
   v(u,h,t,'#b5b6a4',b)
@@ -373,14 +442,14 @@ function boulder(m){
 }
 // A low, open bamboo sieve and a picking basket. The legs are
 // individually seated in the measured ground. No support crosses a track.
-function harvest(m,leaves){
+function* harvest(m,leaves){
  const rand=random(76310),gold='#d9b06a',basket='#b47e41',skin='#ebce8d',cane='#966333',rim='#704830'
  const signs=[[-13.715, -1.575, 0.532, 0.764, 0.35, 0], [-8.35, -13.6, 0.409, 0.669, 0.714, 1], [10.705, -5.09, 0.597, 0.774, 0.931, 0], [-25, 6.195, 0.411, 0.628, 0.417, 1]]
  const rod=(A,Z,r,s,col,n=6)=>{
   const u=new T.Vector3(...Z).sub(new T.Vector3(...A)).normalize()
   const a=new T.Vector3().crossVectors(u,abs(u.y)>.937?new T.Vector3(1,0,0):new T.Vector3(0,1,0)).normalize()
   const b=new T.Vector3().crossVectors(u,a)
-  const i=m.p.length/3
+  const i=m.count
   for(let k=0;k<n;k++){
    const t=tau*k/n,w=cos(t),h=sin(t)
    const X=a.x*w+b.x*h,Y=a.y*w+b.y*h,Q=a.z*w+b.z*h
@@ -394,6 +463,7 @@ function harvest(m,leaves){
   for(let k=1;k<n-1;k++)m.tri(i+1,i+2*k+1,i+2*k+3)
  }
  for(const [x,z,r,h,t,big] of signs){
+  yield
   const y=height(x,z),n=32,lift=big?.091:h,sill=y+lift
   const xyz=(a,u,v)=>[x+u*cos(a),sill+v,z+u*sin(a)]
   if(!big){
@@ -409,7 +479,7 @@ function harvest(m,leaves){
   const pass=big?h-.182:.117
   const layers=big?14:3
   const dial=(u,f,g,shade)=>{
-   const start=m.p.length/3
+   const start=m.count
    for(let k=0;k<n;k++){
     const a=t+tau*k/n
     m.v(...xyz(a,u,f),shade,k%2?.838:.992)
@@ -467,40 +537,111 @@ function harvest(m,leaves){
   }
  }
 }
-function build(){
- const rows=batch(),meadow=batch(),tips=batch(),rock=batch()
+ // Sizes are initial allocations for this survey. Each buffer can grow.
+ const rows=batch(13320,23874),meadow=batch(5852,5938),tips=batch(72482,43452),rock=batch(2861,4661)
  const rng=random(92781)
  boulder(rock)
- hedgerows(rows,tips)
- for(const [x,z,t,w,d] of design.steps)slab(rock,x,z,t,w,d,.054+.084*d,rng,true)
+ yield* hedgerows(rows,tips)
+ yield
+ let steps=0
+ for(const [x,z,t,w,d] of design.steps){
+  if(++steps%8===0)yield
+  slab(rock,x,z,t,w,d,.054+.084*d,rng,true)
+ }
+ const stoneSeed=random(61722)
+ for(const [x,z,t,w,d] of risers){
+  if(++steps%8===0)yield
+  slab(rock,x,z,t,w,d,.058+.084*d,stoneSeed,true)
+ }
  for(const [x,z,r,h,t] of design.rocks){
    outcrop(rock,tips,x,z,r,h,t-.654,rng)
  }
+ let i=0
  for(const [x,z,r,h,k] of design.herbs){
+   if(++i%3===0)yield
    if(k===0||k===3)bankGrass(meadow,tips,x,z,r,rng)
    else bank(meadow,tips,x,z,r,k===1?0:3,rng)
  }
- harvest(meadow,tips)
- tea=rows.finish('龙井 · 明前春梢');hedgePaint(tea.material)
- fine=rock.finish('龙井 · 岩脉与石级');outcropPaint(fine.material)
- wild=meadow.finish('龙井 · 田坎与野花')
- leaf=tips.finish('龙井 · 一芽两叶',false)
+ yield
+ yield* harvest(meadow,tips)
+ const tea=yield* rows.finish('龙井 · 明前春梢')
+ const stone=yield* rock.finish('龙井 · 岩脉与石级')
+ const meadowMesh=yield* meadow.finish('龙井 · 田坎与野花')
+ const leaf=yield* tips.finish('龙井 · 一芽两叶',false)
+ return [tea,stone,meadowMesh,leaf]
 }
-function init(v){
- if(root||!J.root)return
+// Direct arrivals are paced by world.populate and do not wait for another
+// thread. A distant first view can instead let the landscape worker grow it.
+let harvestJob,seed
+function source(){
+ if(!seed){
+  splitStones()
+  const {steps,rocks,herbs}=design
+  seed={raw:unzip(design.rows),design:{steps,rocks,herbs},risers}
+ }
+ return seed
+}
+B.Scenery?.field?.(field,()=>J.root?.visible&&J.reaches(slope)?null:source())
+function pending(){
+ return !leaf&&!harvestJob&&B.Scenery?.stats?.tea==='working'
+}
+function install(objects){
+ for(const o of objects){
+  const mat=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide})
+  B.Climate?.accent?.(mat)
+  o.material=mat
+ }
+ ;[tea,fine,wild,leaf]=objects
+ hedgePaint(tea.material);outcropPaint(fine.material)
+ root.add(...objects)
+ harvestJob=seed=null
+ return true
+}
+function prepare(){
+ if(!root||leaf)return true
+ if(!harvestJob){
+  const stock=B.Scenery?.stats?.tea&&B.Scenery.take('tea',null)
+  if(stock)return install(stock)
+  harvestJob=field(T,height,source())
+ }
+ const step=harvestJob.next()
+ return step.done?install(step.value):false
+}
+function init(v,defer=false){
+ if(root||!J.root)return false
  view=v;root=new T.Group();root.name='杭州 · 春日茶园';J.root.add(root);stamp()
+ // A direct arrival can let world.populate pace the harvest, then call
+ // update to reveal the complete garden in a single frame.
+ root.visible=false
+ if(defer&&J.root.visible&&J.reaches(slope))return true
  update(0,B.player)
+ return false
 }
+const slope=[-30,26,-5,27,-6,16,-8,.25],rows=[-30,26,-2,25,-4,12,-14.5],
+ stone=[-28,15,-5,27,-5,16,-14],weeds=[-25,25,-5,25,-6,14,-11],tips=[-30,26,-5,25,-6,14,-14.6]
 function update(dt,p){
  if(!root||!J.root.visible)return
+ if(!J.reaches(slope,true,root.visible&&!!leaf)){root.visible=false;return}
+ if(!leaf){
+  // A live ride may reach the shadow fringe before the preheater. Never
+  // drain an unfinished generator on that animation frame. Static and
+  // direct views still get the entire survey before the first draw.
+  if(dt>0&&B.state?.started&&!B.state?.paused){
+   if(pending())return
+   const end=performance.now()+1.4
+   for(let n=0;n<16&&!prepare();n++){
+    if(performance.now()>=end||window.navigator?.scheduling?.isInputPending?.())break
+   }
+   if(!leaf)return
+  }else while(!prepare()){}
+ }
+ if(!root.visible)view.relight?.()
+ root.visible=true
  const w=view.w||44,far=B.settings.quality==='low'||B.settings.quality==='auto'&&view.quality===0
- if(!tea){build();view.relight?.()}
- const old=wild.visible
- wild.visible=w<154
- leaf.visible=w<(far?42:97)
- fine.visible=w<219
- if(old!==wild.visible)view.relight?.()
+ J.fit(tea,rows)
+ J.fit(wild,weeds,w<154)
+ J.fit(leaf,tips,w<(far?42:97))
+ J.fit(fine,stone,w<219)
 }
-B.TeaFields={init,update,get root(){return root}}
+B.TeaFields={init,prepare,update,get ready(){return !!leaf},get pending(){return pending()},get root(){return root}}
 })()
-

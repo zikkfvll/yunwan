@@ -5,28 +5,71 @@ const {walk:boundary,ports,stops,land}=Bay.plan;
 const {max,min,hypot,ceil,floor,round,abs}=Math,clamp=(a,l=0,h=1)=>max(l,min(a,h)),pt=(x,z)=>({x,z}),dist=(a,b)=>hypot(b.x-a.x,b.z-a.z),mix=(a,b,t)=>a+(b-a)*t;
 const X0=-39,Z0=-58,W=594,H=293,step=.5;
 const rows={},segments=[];
+/* The closed walk mask is static. A metre cell without any edge has
+ * constant winding parity, so cache just that result. A cell touched
+ * even by a corner is always tested against the original edges. */
+const span=ceil(W*step),interior=new Int8Array(span*ceil(H*step))
+const cell=(x,z)=>(z-Z0)*span+x-X0
+// Each 4 m tile includes the edges within a 1.5 m rim. Long sweeps
+// can query several tiles or use the row index for shallow chords.
+const rim=1.5,tiles=ceil(span/4),near=[],empty=[]
+const tile=(x,z)=>floor((z-Z0)/4)*tiles+floor((x-X0)/4)
+function localEdges(x,z){return near[tile(x,z)]||empty}
 function edges(loop,fn){for(let i=0,j=loop.length-1;i<loop.length;j=i++)fn(...loop[j],...loop[i])}
 for(const line of boundary)edges(line,(a,b,c,d)=>{
  const e=[a,b,c,d];segments.push(e);
- for(let z=floor(min(b,d));z<=floor(max(b,d));z++)(rows[z]??=[]).push(e)
+ const x0=min(a,c),x1=max(a,c),z0=min(b,d),z1=max(b,d)
+ for(let z=floor(z0);z<=floor(z1);z++){
+  (rows[z]??=[]).push(e)
+  interior.fill(-1,cell(floor(x0),z),cell(floor(x1)+1,z))
+ }
+ for(let j=floor((z0-Z0-rim)*.25);j<=floor((z1-Z0+rim)*.25);j++)
+  for(let i=floor((x0-X0-rim)*.25);i<=floor((x1-X0+rim)*.25);i++)(near[j*tiles+i]??=[]).push(e)
 });
 function valid(x,z){
- let ok=false;const list=rows[floor(z)];if(!list||!Number.isFinite(x))return false;
- for(let i=0;i<list.length;i++){const [a,b,c,d]=list[i];if((b>z)!==(d>z)&&x<(c-a)*(z-b)/(d-b)+a)ok=!ok}
+ const row=floor(z),list=rows[row]
+ if(!list||!Number.isFinite(x)||x<X0||x>=X0+span)return false
+ const id=cell(floor(x),row),cached=interior[id]
+ if(cached>0)return cached===1
+ const ok=contains(x,z,list)
+ if(!cached)interior[id]=ok?1:2
+ return ok
+}
+function contains(x,z,list){
+ let ok=false
+ for(let i=0;i<list.length;i++){
+  const e=list[i],b=e[1],d=e[3]
+  if((b>z)!==(d>z)&&x<(e[2]-e[0])*(z-b)/(d-b)+e[0])ok=!ok
+ }
  return ok
 }
 function straight(a,b){
  if(!valid(a.x,a.z)||!valid(b.x,b.z))return false;
  const dx=b.x-a.x,dz=b.z-a.z;
  const lx=min(a.x,b.x),hx=max(a.x,b.x),lz=min(a.z,b.z),hz=max(a.z,b.z);
- for(let t=floor(lz);t<=floor(hz);t++){
-  const row=rows[t]||[];
-  for(let i=0;i<row.length;i++){
-   const [x,z,u,v]=row[i];if((x<lx&&u<lx)||(x>hx&&u>hx)||(z<lz&&v<lz)||(z>hz&&v>hz))continue;
-   const det=dx*(v-z)-dz*(u-x);if(abs(det)<1e-10)continue;
-   const s=((x-a.x)*(v-z)-(z-a.z)*(u-x))/det,r=((x-a.x)*dz-(z-a.z)*dx)/det;
-   if(s>=0&&s<=1&&r>=0&&r<=1)return false
-  }
+ // Each midpoint tile includes a 1.5 m border, covering the whole
+ // subsegment with room for rounding. Only the candidate lists change:
+ // test intersections against the original chord, never a rounded join.
+ const extent=max(abs(dx),abs(dz))
+ if(extent<=2*rim)return clearLine(localEdges((lx+hx)*.5,(lz+hz)*.5),a.x,a.z,dx,dz,lx,hx,lz,hz)
+ const slices=ceil(extent/(2*rim-.01)),first=floor(lz),bands=floor(hz)-first+1,tiled=slices<=4*bands
+ let last
+ for(let t=0,n=tiled?slices:bands;t<n;t++){
+  const f=(t+.5)/slices
+  const row=tiled?localEdges(a.x+dx*f,a.z+dz*f):rows[first+t]||empty
+  if(row===last)continue
+  if(!clearLine(row,a.x,a.z,dx,dz,lx,hx,lz,hz))return false
+  last=row
+ }
+ return true
+}
+function clearLine(row,ax,az,dx,dz,lx,hx,lz,hz){
+ for(let i=0;i<row.length;i++){
+  const e=row[i],x=e[0],z=e[1],u=e[2],v=e[3]
+  if((x<lx&&u<lx)||(x>hx&&u>hx)||(z<lz&&v<lz)||(z>hz&&v>hz))continue
+  const det=dx*(v-z)-dz*(u-x);if(abs(det)<1e-10)continue
+  const s=((x-ax)*(v-z)-(z-az)*(u-x))/det,r=((x-ax)*dz-(z-az)*dx)/det
+  if(s>=0&&s<=1&&r>=0&&r<=1)return false
  }
  return true
 }
@@ -131,6 +174,7 @@ function streetRoom(a,b,r){
  }
  return true
 }
+const vergePrices=[0,1.38,1.065,1.009,1,1],footPrices=[0,9,2.8,1.36,1.14,1]
 let searchId=0,work
 // The primary layers use the whole walkable mask (3) or favour
 // clear verges along long, busy stretches (4). The marked-only layer
@@ -159,36 +203,61 @@ function route(a,b,wide=0,street=false){
  if(street&&!free&&!mesh.street)return null
  const src=gridpoint(a,!free&&street),end=gridpoint(b,!free&&street);if(src<0||end<0)return null
  const shoulder=street===2,links=street&&!shoulder&&!free?mesh.street:mesh.links
- if(!work)work={cost:new Float64Array(W*H),prev:new Int32Array(W*H),seen:new Uint32Array(W*H),visited:new Uint32Array(W*H)}
- const {cost,prev,seen,visited}=work,pass=++searchId
- const queue=[]
+ // Keep the frontier alongside the other A* scratch arrays. Entries
+ // can repeat when their cost improves, so grow on demand rather than
+ // assuming a fixed frontier size. Equal scores retain the same order.
+ if(!work)work={cost:new Float64Array(W*H),prev:new Int32Array(W*H),seen:new Uint32Array(W*H),visited:new Uint32Array(W*H),
+  keys:new Int32Array(1024),scores:new Float64Array(1024)}
+ const {cost,prev,seen,visited}=work,pass=++searchId,endX=end%W,endZ=floor(end/W)
+ const {cells,room}=mesh
+ let {keys,scores}=work,size=0
  cost[src]=0;visited[src]=pass
  function push(k,score){
-  const x=[k,score];let i=queue.length;
-  while(i>0){const j=(i-1)>>1;if(queue[j][1]<=score)break;queue[i]=queue[j];i=j}
-  queue[i]=x
+  if(size===keys.length){
+   work.keys=new Int32Array(size*2);work.keys.set(keys);keys=work.keys
+   work.scores=new Float64Array(size*2);work.scores.set(scores);scores=work.scores
+  }
+  let i=size++
+  while(i>0){
+   const j=(i-1)>>1
+   if(scores[j]<=score)break
+   keys[i]=keys[j];scores[i]=scores[j];i=j
+  }
+  keys[i]=k;scores[i]=score
  }
  function pop(){
-  const k=queue[0][0],last=queue.pop();if(queue.length){
-   let j=0;while(j*2+1<queue.length){let i=j*2+1;if(i+1<queue.length&&queue[i][1]>queue[i+1][1])i++;
-   if(last[1]<=queue[i][1])break;queue[j]=queue[i];j=i}
-   queue[j]=last
-  }return k
+  const k=keys[0],last=keys[--size],score=scores[size]
+  let j=0
+  while(j*2+1<size){
+   let i=j*2+1
+   if(i+1<size&&scores[i]>scores[i+1])i++
+   if(score<=scores[i])break
+   keys[j]=keys[i];scores[j]=scores[i];j=i
+  }
+  keys[j]=last;scores[j]=score
+  return k
  }
- push(src,0);
- while(queue.length){
+ push(src,0)
+ while(size){
   const k=pop();if(seen[k]===pass)continue;seen[k]=pass;
   if(k===end)break;
-  for(let i=0;i<8;i++)if(links[k]&(1<<i)){
-   const n=k+offsets[i];if(seen[n]===pass)continue;
-   if(shoulder&&mesh.cells[n]===3)continue
-   const asphalt=mesh.cells[n]>1
-   const price=free?((side&&asphalt?1.21:mesh.cells[n]===3?1.08:1)*(wide?[0,1.38,1.065,1.009,1,1][clearance(n)]:1)):
-    street?(mesh.cells[n]===5?4.5:mesh.cells[n]===4?(shoulder?1.7:6.2):!wide?1:[0,1.38,1.065,1.009,1,1][clearance(n)]):wide?[0,9,2.8,1.36,1.14,1][clearance(n)]:1
-   const s=cost[k]+(i<4?1:Math.SQRT2)*price;
+  const mask=links[k],base=cost[k]
+  for(let i=0;i<8;i++)if(mask&(1<<i)){
+   const n=k+offsets[i];if(seen[n]===pass)continue
+   const type=cells[n]
+   if(shoulder&&type===3)continue
+   const stepCost=i<4?1:Math.SQRT2
+   // All surface multipliers are at least one. A cheaper or equal
+   // earlier visit cannot improve by looking up this cell's verge.
+   if(visited[n]===pass&&cost[n]<=base+stepCost)continue
+   let price
+   if(free)price=(side&&type>1?1.21:type===3?1.08:1)*(wide?vergePrices[room?.[n]||clearance(n)]:1)
+   else if(street)price=type===5?4.5:type===4?(shoulder?1.7:6.2):wide?vergePrices[room?.[n]||clearance(n)]:1
+   else price=wide?footPrices[room?.[n]||clearance(n)]:1
+   const s=base+stepCost*price
    if(visited[n]===pass&&cost[n]<=s)continue;
    cost[n]=s;prev[n]=k;visited[n]=pass;
-   const dx=abs(n%W-end%W),dz=abs(floor(n/W)-floor(end/W));push(n,s+max(dx,dz)+min(dx,dz)*.4142)
+   const dx=abs(n%W-endX),dz=abs(floor(n/W)-endZ);push(n,s+max(dx,dz)+min(dx,dz)*.4142)
   }
  }
  if(seen[end]!==pass)return null;
@@ -218,14 +287,27 @@ function route(a,b,wide=0,street=false){
  }
  return out
 }
+const bridgeAxes=ports.map(b=>({b,x:b.a[0],z:b.a[1],ux:(b.b[0]-b.a[0])/b.length,uz:(b.b[1]-b.a[1])/b.length}))
 function onBridge(p,pad=0){
- for(const b of ports){
-  const [x,z]=b.a,ux=(b.b[0]-x)/b.length,uz=(b.b[1]-z)/b.length;
-  const t=(p.x-x)*ux+(p.z-z)*uz,c=(p.x-x)*uz-(p.z-z)*ux;
+ const px=p.x,pz=p.z
+ for(let i=0;i<bridgeAxes.length;i++){
+  const {b,x,z,ux,uz}=bridgeAxes[i],dx=px-x,dz=pz-z
+  const t=dx*ux+dz*uz,c=dx*uz-dz*ux
   if(t>=-pad&&t<=b.length+pad&&abs(c)<b.width*.5+pad)return {bridge:b,t:clamp(t/b.length),c}
  }return null
 }
+const islands=new Map()
+for(const [,loops] of land){
+ const table={}
+ for(const ring of loops)edges(ring,(a,b,c,d)=>{
+  const e=[a,b,c,d]
+  for(let z=floor(min(b,d));z<=floor(max(b,d));z++)(table[z]??=[]).push(e)
+ })
+ islands.set(loops,table)
+}
 function inside(p,loops){
+ const table=islands.get(loops)
+ if(table)return contains(p.x,p.z,table[floor(p.z)]||empty)
  let yes=false;for(const line of loops)edges(line,(a,b,c,d)=>{if((b>p.z)!==(d>p.z)&&p.x<(c-a)*(p.z-b)/(d-b)+a)yes=!yes});return yes
 }
 function city(p){
@@ -240,10 +322,16 @@ function objective(p){
  return offer
 }
 function coastZone(p,r=.39){
- for(let j=floor(p.z-r);j<=floor(p.z+r);j++)for(const [a,b,c,d] of rows[j]||[]){
-  if(a<p.x-r&&c<p.x-r||a>p.x+r&&c>p.x+r)continue;
-  const u=c-a,v=d-b,s=clamp(((p.x-a)*u+(p.z-b)*v)/(u*u+v*v||1));
-  if((p.x-a-u*s)**2+(p.z-b-v*s)**2<r*r)return true
+ const local=r<=rim?localEdges(p.x,p.z):null
+ const end=local?floor(p.z-r):floor(p.z+r)
+ for(let j=floor(p.z-r);j<=end;j++){
+  const list=local||rows[j]||empty
+  for(let i=0;i<list.length;i++){
+   const e=list[i],a=e[0],b=e[1],c=e[2],d=e[3]
+   if(a<p.x-r&&c<p.x-r||a>p.x+r&&c>p.x+r)continue
+   const u=c-a,v=d-b,s=clamp(((p.x-a)*u+(p.z-b)*v)/(u*u+v*v||1))
+   if((p.x-a-u*s)**2+(p.z-b-v*s)**2<r*r)return true
+  }
  }return false
 }
 const slowIds=['A01','A02','A03','A05','H01','H02','H12','B01','B02','B04','X04','X06','X07'];
@@ -833,7 +921,8 @@ function corridor(q,mode,mount=false,side=q.side||1){
   if(onBridge(q)||coastZone(q,.16)||hypot(q.x-plan.animal.H01[0],q.z-plan.animal.H01[1])<1.84||!straight(along(q,a,-.444),along(q,a,.444)))return false
   return !mount||straight(along(q,a,-.41,-.5),along(q,a,.44,-.5))
  }
- const front=along(q,a,1.18),rear=along(q,a,-.873)
+ const u=sin(a),v=cos(a)
+ const front=pt(q.x+u*1.18,q.z+v*1.18),rear=pt(q.x-u*.873,q.z-v*.873)
  if(!straight(front,rear))return false
  if(mount){
   const l=along(q,a,-1.294,-.937*side),r=along(q,a,1.171,-.945*side)
@@ -924,11 +1013,11 @@ function park(track,mode,reverse){
  }
  return null
 }
-function survey(track,mode){
+function survey(track,mode,rolling=false){
  const last=track.length-1
  let i=0,j=last,unsafe=0
  if(mode!=='walk'){
-  const a=park(track,mode,false),b=park(track,mode,true)
+  const a=rolling?{i:0,side:1}:park(track,mode,false),b=park(track,mode,true)
   if(!a||!b||b.i<=a.i)unsafe++
   else {
    i=a.i;j=b.i
@@ -940,7 +1029,14 @@ function survey(track,mode){
    // tiny grid stubs that a low frame rate would otherwise jump across.
    if(mode==='board')for(let k=i+1;k<=j;k++){
     const u=track[k-1],v=track[k],h=heading(u,v)
-    if(abs(wrap(v.a-u.a))*.444>v.d-u.d||max(abs(wrap(u.a-h)),abs(wrap(v.a-h)))>PI/4){unsafe++;break}
+    if(abs(wrap(v.a-u.a))*.444>v.d-u.d||max(abs(wrap(u.a-h)),abs(wrap(v.a-h)))>PI/4){
+     // A final grid stub can double back into a doorway. Stop on the
+     // last straight sample and step off within the normal kerb limit.
+     if(rolling&&k>1&&track[last].d-u.d<=.85&&straight(u,track[last])&&corridor(u,mode,true)){
+      j=k-1;u.side=1
+     }else unsafe++
+     break
+    }
    }
   }
  }
@@ -1300,5 +1396,294 @@ function journey(start,end,mode){
  }
  return candidate
 }
-Bay.Trips={campusClear,campusDry,localCrossing,plan:journey,direct,campusLanding,campusArea,along,corridor,heading}
+// Where the final grid cell hugs a wall, try the free side of the
+// entrance. The deck must fit there and the last footstep must be clear.
+function boardLanding(path){
+ const nodes=path.nodes,n=nodes.length
+ if(n<2)return null
+ const end=nodes[n-1],last=nodes[n-2],h=heading(last,end)
+ const corner=n>2&&dist(last,end)<2.8
+ for(const side of [-.56,.56,-.76,.76]){
+  const dock=along(end,h,-.19,side)
+  if(!straight(dock,end)||coastZone(dock,.16))continue
+  const next=nodes.slice(0,corner?n-2:n-1)
+  if(corner){
+   const bend=along(last,h,0,side)
+   if(!straight(next.at(-1),bend))continue
+   next.push(bend)
+  }
+  if(!straight(next.at(-1),dock))continue
+  next.push(dock)
+  for(const reach of [.62,.83]){
+   const track=curve(next,'board',reach),fit=survey(track,'board',true)
+   if(!fit.unsafe&&fit.j===track.length-1)return {track,...fit,foot:dist(dock,end)}
+  }
+ }
+ return null
+}
+// A nearby car and the front wheel can obstruct one another when
+// changing destination just after mounting. Move a short stretch of
+// the proposed line onto the clear verge, retaining both end tangents.
+function passVehicle(tr,pinch){
+ const {first,last,side,gap}=pinch,line=tr.track,track=[]
+ const limit=last+5
+ let length=0
+ for(const q of line){
+  const d=q.d,t=Bay.smooth(0,max(3,first-.4),d)*(1-Bay.smooth(last+.4,limit,d))
+  if(t&&onBridge(q,1.5))return null
+  const v=t?along(q,q.a,0,side*.92*t):pt(q.x,q.z),prev=track.at(-1)
+  if(prev){
+   if(!straight(prev,v))return null
+   const step=dist(prev,v)
+   if(step<1e-6)return null
+   length+=step
+  }
+  v.d=length;v.a=q.a;track.push(v)
+ }
+ for(let i=1;i<tr.j&&line[i-1].d<limit;i++){
+  const q=track[i],prev=track[i-1]
+  if(line[i].d<limit)q.a=heading(prev,track[i+1])
+  const turn=wrap(q.a-prev.a)
+  if(onBridge(q,1.5)||abs(turn)>.25)return null
+  for(let j=1;j<=4;j++){
+   const p=point(prev,q,j/4);p.a=prev.a+turn*j/4
+   if(gap(p)<.14||!corridor(p,'bike'))return null
+  }
+ }
+ const fit=survey(track,'bike',true)
+ if(fit.unsafe||fit.j!==tr.j||length>tr.length+min(1.12,.087*dist(track[0],track.at(-1))))return null
+ return {...tr,track,length,...fit}
+}
+// A moving rider already occupies a valid wheelbase. Merge the current
+// tangent into the new surveyed line, without looking for a mounting bay
+// at the point where the visitor happened to tap.
+function rejoin(start,end,mode){
+ const bike=mode==='bike',sourceSpan=onBridge(start)
+ if(!bike&&N.city(start)!==N.city(end))return null
+ const from={x:start.x,z:start.z,a:start.angle,d:0}
+ if(!corridor(from,mode))return null
+ const lead=[from],turn=cos(heading(from,end)-from.a)
+ function add(list,q){
+  const a=list.at(-1),d=dist(a,q)
+  if(d<1e-6)return true
+  if(!straight(a,q)||!corridor(q,mode))return false
+  q.d=a.d+d;list.push(q)
+  return true
+ }
+ function coast(d){
+  const n=ceil(d/.16)
+  for(let k=1;k<=n;k++){
+   const q=along(from,from.a,d*k/n);q.a=from.a
+   if(onBridge(q,.6)||!add(lead,q))break
+  }
+  return lead.at(-1).d
+ }
+ // Brake on the current tangent before a hard turn. If there is no
+ // room on this shoulder, try the same turn from the present contact.
+ if(!sourceSpan&&start.speed>4&&turn<(bike?.5:.3)){
+  const extra=bike&&turn<-.85?1.82:0
+  const d=min(dist(from,end)*.32,bike?3.2+extra:1.75,start.speed*start.speed/(bike?80:44)+extra)
+  if(coast(d)>.49){
+   const tr=connect()
+   if(tr)return tr
+  }
+  lead.length=1
+ }
+ const path=journey(from,end,mode),joined=connect(path)
+ if(joined&&bike&&!sourceSpan&&start.speed<1.5&&joined.length>7){
+  const pinch=Bay.Traffic?.pinch?.(joined)
+  if(pinch)return passVehicle(joined,pinch)||joined
+ }
+ if(!joined&&!sourceSpan&&path){
+  const gap=dist(from,end)
+  // A tap back to the start can fall within one normal step off the
+  // deck. Brake on the current tangent and step back just once.
+  if(!bike&&start.speed<=4&&gap<.81&&turn<0){
+   const brake=max(.04,start.speed*start.speed/44)
+   if(coast(brake)>=brake-1e-6){
+    const q=lead.at(-1),foot=dist(q,end),j=lead.length-1
+    if(foot<=.85&&straight(q,end)&&corridor(q,mode,true)){
+     q.side=1
+     const n=ceil(foot/.16)
+     for(let k=1;k<=n;k++){
+      const v=point(q,end,k/n);v.d=q.d+foot*k/n;v.a=q.a;v.side=1;lead.push(v)
+     }
+     return {mode,track:lead,nodes:[pt(from.x,from.z),pt(end.x,end.z)],length:lead.at(-1).d,
+      runIn:0,i:0,j,unsafe:0,inset:0,outset:foot}
+    }
+   }
+   lead.length=1
+  }
+  // Just after mounting, both immediate turns can clip the kerb. Roll
+  // out on the current tangent until there is room to steer the bike.
+  if(bike&&start.speed<=4&&gap>2)for(const d of [.75,1.8]){
+   lead.length=1
+   if(coast(d)<d-1e-6)continue
+   const tr=connect()
+   if(tr)return tr
+  }
+  // A board can enter a hairpin with a shallow carve to either side.
+  // Keep the contact heading, then check both axles along the bend.
+  if(!bike&&turn<0&&gap>2){
+   const side=sin(path.track[0].a-from.a)<0?-1:1
+   for(const dir of [side,-side]){
+    lead.length=1
+    const d=1.35,n=ceil(d/.12),step=dir*.34/n
+    for(let k=1;k<=n;k++){
+     const a=from.a+k*step,q=along(lead.at(-1),a-step*.5,d/n)
+     q.a=a
+     if(onBridge(q,.6)||!add(lead,q))break
+    }
+    if(lead.length!==n+1)continue
+    const tr=connect()
+    if(tr)return tr
+   }
+  }
+  lead.length=1
+ }
+ if(joined||sourceSpan||!bike||turn>=0||!path)return joined
+ // The front tyre may have entered the bridge before the rider's hips.
+ // Use its landing only if the wheel is already following the centreline.
+ const front=onBridge(along(from,from.a,1.18))
+ if(front&&abs(front.c)<.06){
+  const {a,b}=front.bridge
+  if(abs(sin(heading(pt(...a),pt(...b))-from.a))<.04)return connect(path,front)
+ }
+ // A narrow lane can open just beyond the braking zone. Try one more
+ // tangent within the next half-wheelbase, never beyond a blocked tyre.
+ if(turn<-.85&&start.speed>4){
+  const d=min(dist(from,end)*.36,5.95,start.speed*start.speed/80+2.8)
+  if(coast(d)>=d-1e-6)return connect()
+ }
+ return null
+ function connect(path=journey(lead.at(-1),end,mode),span=sourceSpan){
+  if(!path||path.track.length<2)return null
+  if(path.unsafe&&!bike)path=boardLanding(path)||path
+  let line=path.track
+  // A U-turn on a narrow bridge would put the front tyre through the
+  // rail. Continue to the landing and turn there, in either direction.
+  if(span&&cos(path.track[0].a-from.a)<0){
+   const b=span.bridge,a=pt(...b.a),z=pt(...b.b)
+   const way=cos(heading(a,z)-from.a)>0?z:a
+   // Leave a complete wheelbase beyond the posts. Reverse this checked
+   // centreline once, keeping the original route home after the bridge.
+   const landing=along(way,from.a,2.2),count=ceil(dist(from,landing)/.16)
+   for(let k=1;k<=count;k++){
+    const q=point(from,landing,k/count);q.a=from.a
+    if(!add(lead,q))break
+   }
+   const tip=lead.at(-1)
+   if(tip.d<dist(from,way)+1.2)return null
+   // If only the front wheel was on the bridge, blend the turn out
+   // onto the bank; otherwise the route already contains that bend.
+   if(!sourceSpan)line=curve([tip,...path.nodes],mode)
+   else{
+    const back=[]
+    for(let k=lead.length-1;k>=0;k--){
+     const q=lead[k]
+     back.push({x:q.x,z:q.z,a:wrap(q.a+PI),d:tip.d-q.d})
+    }
+    for(let k=1;k<line.length;k++){
+     const q=line[k]
+     back.push({x:q.x,z:q.z,a:q.a,d:tip.d+q.d})
+    }
+    line=back
+   }
+  }
+  const origin=lead.at(-1)
+  function finish(list,k){
+   // The remaining chords came from the ordinary path planner. Rebase
+   // distance only, then validate both axles and the final dismount.
+   for(let i=k+1;i<line.length;i++){
+    const q=line[i],last=list.at(-1)
+    list.push({x:q.x,z:q.z,a:q.a,d:last.d+dist(last,q)})
+   }
+   const fit=survey(list,mode,true)
+   if(fit.unsafe||fit.j<=0)return null
+   if(path.foot){
+    if(fit.j!==list.length-1)return null
+    const dock=list.at(-1),steps=ceil(path.foot/.16)
+    for(let i=1;i<=steps;i++){
+     const q=point(dock,end,i/steps)
+     q.d=dock.d+path.foot*i/steps;q.a=dock.a;q.side=dock.side
+     list.push(q)
+    }
+    fit.outset=path.foot
+   }
+   return {mode,track:list,nodes:[pt(start.x,start.z),pt(end.x,end.z)],length:list.at(-1).d,runIn:span?0:origin.d,...fit}
+  }
+  if(abs(wrap(line[0].a-origin.a))<.023){
+   const tr=finish(lead.slice(),0)
+   if(tr)return tr
+  }
+  // A shallow aim correction needs no hairpin. Spread the change of
+  // bearing across the next stretch and arrive tangent to the new line.
+  if(!span&&abs(wrap(line[0].a-origin.a))<1.48){
+   const reach=(bike?4.7:2.7)+min(start.speed*.23,6.5)
+   let k=1
+   // The final step from the parked wheels to the doorway is on foot.
+   // Never aim a rolling curve into that last, narrower piece of kerb.
+   while(k<path.j&&line[k].d<reach)k++
+   const goal=line[k],gap=dist(origin,goal),h=heading(origin,goal)
+   if(gap>.22&&abs(wrap(h-origin.a))<1.48&&abs(wrap(h-goal.a))<.59&&straight(origin,goal)){
+    const u=along(origin,origin.a,gap*.46),v=along(goal,goal.a,-gap*.31)
+    const result=lead.slice(),steps=max(4,ceil(gap/.105))
+    let ok=true
+    for(let i=1;i<=steps;i++){
+     const t=i/steps,mid=point(u,v,t)
+     const left=point(point(origin,u,t),mid,t),right=point(mid,point(v,goal,t),t)
+     const q=point(left,right,t);q.a=heading(left,right)
+     if(abs(wrap(q.a-result.at(-1).a))>.42||!add(result,q)){ok=false;break}
+    }
+    if(ok){const tr=finish(result,k);if(tr)return tr}
+   }
+  }
+  // Follow a tangent arc, then a quadratic whose last tangent agrees
+  // with the route. Try the other shoulder when a wall blocks the turn.
+  const atTurn=sqrt(max(2.25,start.speed*start.speed-(bike?76:42)*origin.d))
+  const reach=min(line.at(-1).d,(bike?2.8:1.8)+min(atTurn*.11,2.4))
+  const first=lead.length===1&&span?.bridge
+  for(const factor of [1,.61,.34,1.55]){
+   // Even at walking speed, turn the deck around the trucks. A smaller
+   // arc than one half-wheelbase can never pass the axle sweep below.
+   const compact=!bike&&factor===.34
+   const distance=compact?max(1.75,reach*.67):reach*factor
+   let k=1
+   while(k<line.length-1&&line[k].d<distance)k++
+   const goal=line[k],gap=dist(origin,goal)
+   if(gap<.04||!straight(origin,goal)&&factor>1)continue
+   const aim=along(goal,goal.a,-min(gap*.28,1.7))
+   const bearing=wrap(heading(origin,aim)-origin.a),side=bearing<0?-1:1
+   for(const dir of [side,-side]){
+    const radius=min(compact?.462:(bike?1.94:1.17)*factor,dist(origin,aim)*.409)
+    if(radius<.032)continue
+    const centre=along(origin,origin.a,0,dir*radius)
+    const h=heading(centre,aim)+dir*Math.asin(min(1,radius/dist(centre,aim)))
+    let arc=dir*wrap(h-origin.a)
+    if(arc<-.00001)arc+=PI*2
+    if(arc>PI*1.57||first&&arc>PI*.52)continue
+    const result=lead.slice(),n=ceil(max(arc*radius/.13,arc/.112))
+    let ok=true
+    for(let i=1;i<=n;i++){
+     const a=wrap(origin.a+dir*arc*i/n),q=along(centre,a,0,-dir*radius)
+     q.a=a
+     if(!add(result,q)){ok=false;break}
+    }
+    if(!ok)continue
+    const edge=result.at(-1),steps=max(3,ceil(2*max(dist(edge,aim),dist(aim,goal))/.15))
+    for(let i=1;i<=steps;i++){
+     const t=i/steps,left=point(edge,aim,t),right=point(aim,goal,t)
+     const q=point(left,right,t);q.a=heading(left,right)
+     if(abs(wrap(q.a-result.at(-1).a))>.42||!add(result,q)){ok=false;break}
+    }
+    if(!ok)continue
+    const tr=finish(result,k)
+    if(tr)return tr
+   }
+  }
+  return null
+ }
+}
+
+Bay.Trips={rejoin,campusClear,campusDry,localCrossing,plan:journey,direct,campusLanding,campusArea,along,corridor,heading}
 })()

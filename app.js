@@ -5,11 +5,7 @@ let {Nav:N,View:V,Models:M,plan}=Bay
 const pausedPreview=Bay.test&&params.has('freeze')
 // The first frame is the same model and orthographic crop that WebGL will
 // take over. Keep the cue usable even while the larger street assets arrive.
-const earlyDot=!O.reduced&&!location.hash&&!['p','work','card','city','stop'].some(k=>params.has(k))&&document.documentElement
-if(earlyDot){
- earlyDot.style.setProperty('--dot-base',17*Math.max(.79,Math.min(1.22,Math.sqrt(Math.min(innerWidth/1220,innerHeight/760))))+'px')
- earlyDot.classList.add('dot-first')
-}
+const {earlyDot}=Bay
 function releaseFrame(){
  if(earlyDot){
   earlyDot.classList.remove('dot-first','dot-pressed')
@@ -20,12 +16,50 @@ function fail(e){releaseFrame();console.error(e);S.failed=String(e);endInput?.()
 // Decode one lightweight district at a time after the first useful frame.
 // A requested building always jumps to the front. On metered connections
 // keep the previous on-demand behaviour.
+let streetsScheduled=false
 function warmStreets(){
- if(navigator.connection?.saveData||S.failed)return
- warmMaterials()
+ if(streetsScheduled||S.failed||M.metered)return
+ streetsScheduled=true
  const base=plan.blocks.map(b=>b.id+(b.far?'-d':''))
  const farTrees=V.plantings.map(e=>e.canopy).filter(Boolean)
  const list=[...new Set([...base,...farTrees])]
+ // On the web, overlap a handful of requests while decoding just one
+ // background model. The real queue and the look-ahead share Bay.load.
+ // Never initiate a distant download during a journey or on a slow link.
+ if(M.pipeline){
+  const preload=list.slice()
+  function feed(){
+   if(!preload.length||S.failed)return
+   if(document.hidden){document.addEventListener('visibilitychange',feed,{once:true});return}
+   if(Bay.Motion?.trip||Bay.Outing?.riding||Bay.UI?.changingView){setTimeout(feed,480);return}
+   let id
+   while((id=preload.shift())&&M.loaded.has(id)){}
+   if(id)Bay.load('blocks/'+id+'.js','low').catch(()=>{}).finally(feed)
+  }
+  for(let i=0;i<3;i++)feed()
+ }
+ let next=0
+ // Prepare far pages off the visible graph. A busy network, animation
+ // or phone gesture can always interrupt at a page boundary.
+ function prime(slice){
+  if(S.failed||next>=base.length)return
+  if(document.hidden){document.addEventListener('visibilitychange',request,{once:true});return}
+  if(Bay.Motion?.trip||S.paused||Bay.UI?.changingView||Bay.Outing?.active){
+   setTimeout(request,360);return
+  }
+  if(!slice.didTimeout&&slice.timeRemaining()<3||navigator.scheduling?.isInputPending?.()){setTimeout(request,30);return}
+  const id=base[next]
+  if(!M.loaded.has(id)&&!M.failed.has(id)){setTimeout(request,90);return}
+  next++
+  try{M.primeBlock(id)}catch{}
+  request()
+ }
+ function request(){
+  if(next>=base.length)return
+  if(window.requestIdleCallback)requestIdleCallback(prime,{timeout:360})
+  else setTimeout(()=>prime({timeRemaining:()=>5}),32)
+ }
+ request()
  function warm(){
   if(S.failed||!list.length)return
   if(document.hidden){document.addEventListener('visibilitychange',again,{once:true});return}
@@ -44,52 +78,373 @@ function warmStreets(){
  }
  again()
 }
-// Queue only existing, uncompiled materials. Do not draw, touch the camera,
-// request models or wait for GPU compilation on a frame that needs input.
-let warming=false
-function warmMaterials(){
- const r=V.renderer
- if(warming||pausedPreview||!window.requestIdleCallback||!r?.compileAsync||!r.extensions.has('KHR_parallel_shader_compile'))return
- warming=true
- const queue=[],events=new AbortController()
- let resume=performance.now()+450,prepared=false
- function pause(e){if(e.type!=='pointermove'||e.buttons)resume=performance.now()+640}
- for(const name of ['pointerdown','pointermove','wheel','keydown'])addEventListener(name,pause,{capture:true,passive:true,signal:events.signal})
- function finish(){events.abort()}
- function again(){if(!events.signal.aborted)requestIdleCallback(next)}
- function next(idle){
-  if(S.failed){finish();return}
+// A direct link (or a skipped opening) has no paper sequence in which
+// to grow the hillside. A long ride can bring it into the sun frustum
+// before it enters the viewport, so use short gaps between frames.
+let hillsideQueued=false
+function warmHillside(){
+ const field=Bay.TeaFields,r=V.renderer
+ if(pausedPreview||!field?.root||field.ready||hillsideQueued)return
+ hillsideQueued=true
+ const idle=window.requestIdleCallback?f=>requestIdleCallback(f,{timeout:115}):
+  f=>setTimeout(()=>f({timeRemaining:()=>6}),15)
+ function again(){idle(slice)}
+ function slice(room){
+  if(S.failed||field.ready)return
+  if(field.pending){setTimeout(again,42);return}
   if(document.hidden){document.addEventListener('visibilitychange',again,{once:true});return}
-  const p=Bay.player,m=Bay.Motion
-  if((S.opening&&!S.waiting)||S.paused||S.busy||m?.trip||m?.action||m?.keys.size||m?.stick.x||m?.stick.y||p.speed||p.jump||Bay.Outing?.active||Bay.UI?.changingView||performance.now()<resume){
-   setTimeout(again,S.paused?1100:220);return
-  }
-  if(idle.timeRemaining()<4||navigator.scheduling?.isInputPending?.()){setTimeout(again,100);return}
-  if(!prepared){
-   const seen=new Set(),materials=new Set()
-   V.scene.traverse(o=>{
-    const mat=o.material
-    if(!mat||o.children.length||Array.isArray(mat)||materials.has(mat))return
-    materials.add(mat)
-    // A representative per family suffices. The renderer still chooses the
-    // actual program when a previously unseen material variant is drawn.
-    const id=[mat.type,mat.customProgramCacheKey(),mat.side,!!mat.map,!!mat.vertexColors,!!mat.transparent,!!o.isInstancedMesh].join('/')
-    if(seen.has(id))return
-    seen.add(id)
-    if(!r.properties.get(mat).currentProgram)queue.push(o)
-   })
-   prepared=true;again();return
-  }
-  while(queue.length){
-   const o=queue.shift()
-   if(!o.parent||!o.material||o.children.length||Array.isArray(o.material)||r.properties.get(o.material).currentProgram)continue
-   try{r.compileAsync(o,V.camera,V.scene).then(again,finish)}catch{finish()}
-   return
-  }
-  finish()
+  if(!room.didTimeout&&room.timeRemaining()<2){again();return}
+  const end=performance.now()+Math.max(1,Math.min(3.2,room.timeRemaining()-1))
+  do{
+   if(field.prepare()){
+    // The four meshes share the active scene lights. Submit the new
+    // programs without rendering the hillside or waiting for GPU linking.
+    if(!field.root.visible&&r.compile&&!Bay.Motion?.trip)r.compile(field.root,V.camera,V.scene)
+    return
+   }
+  }while(performance.now()<end&&!navigator.scheduling?.isInputPending?.())
+  again()
  }
  again()
 }
+function textures(){
+ return [...Bay.Terrain.maps,...Object.values(Bay.Climate.uniforms)
+  .map(q=>q.value).filter(v=>v?.isTexture&&v.image?.data?.byteLength>600000)]
+}
+// Direct links have no drawing sequence in which to prepare the street.
+// Submit visible materials together, leaving the driver free to link
+// programs in parallel. These proxies do not own scene resources.
+async function primeView(){
+ const r=V.renderer
+ if(!r.compileAsync||!r.initTexture)return
+ const mats=new Map(),proxies=[],depths=new Set()
+ const linear=new THREE.WebGLRenderTarget(1,1,{depthBuffer:false})
+ const lightPass=Object.create(V.scene)
+ lightPass.fog=null
+ const defaults=new Map()
+ let treeFront=false
+ function shadow(batch,o,instance=false){
+  if(!o?.isMesh||!o.castShadow||!V.renderer.shadowMap.enabled)return
+  let material=o.customDepthMaterial
+  if(!material){
+   const face=o.material.side
+   const side=o.material.shadowSide??(face===THREE.FrontSide?THREE.BackSide:face===THREE.BackSide?THREE.FrontSide:face)
+   if(!defaults.has(side))defaults.set(side,new THREE.MeshDepthMaterial({depthPacking:THREE.RGBADepthPacking,side}))
+   material=defaults.get(side)
+  }
+  const key=[material.customProgramCacheKey(),material.side,instance||!!o.isInstancedMesh,!!o.isSkinnedMesh,!!o.morphTargetInfluences].join('/')
+  if(depths.has(key))return
+  depths.add(key)
+  if(instance){
+   const mesh=new THREE.InstancedMesh(o.geometry,material,1)
+   proxies.push(mesh);batch.children.push(mesh)
+  }else batch.children.push(Object.assign(Object.create(o),{material,children:[]}))
+ }
+ const matrix=new THREE.Matrix4().multiplyMatrices(V.camera.projectionMatrix,V.camera.matrixWorldInverse)
+ const clip=new THREE.Frustum().setFromProjectionMatrix(matrix)
+ function collect(){
+  const batch=new THREE.Group(),casters=new THREE.Group()
+  V.scene.updateMatrixWorld()
+  function visit(o,instance=false,prioritise=false){
+   const mat=o?.material
+   if(!mat||!mat.visible||!o.geometry||Array.isArray(mat))return
+   const flag=o.isSkinnedMesh?8:o.instanceColor?4:instance||o.isInstancedMesh?2:o.morphTargetInfluences?16:1
+   const prior=mats.get(mat)||0
+   if((prior&flag)||!prioritise&&o.frustumCulled&&!clip.intersectsObject(o))return
+   mats.set(mat,prior|flag)
+   if(instance){
+    const proxy=new THREE.InstancedMesh(o.geometry,mat,1)
+    proxies.push(proxy);batch.children.push(proxy)
+   }else{
+    batch.children.push(Object.assign(Object.create(o),{children:[]}))
+    if(!o.isInstancedMesh&&!o.morphTargetInfluences&&(mat===Bay.Cast.cloth||M.isFixture(o)))visit(o,true)
+   }
+  }
+  V.scene.traverseVisible(o=>{
+   visit(o)
+   shadow(casters,o)
+   if(M.isFixture(o))shadow(casters,o,true)
+  })
+  // The first click can unfold either vehicle before an idle callback
+  // runs. Link their two programs in parallel with the first street.
+  Bay.player?.vehicle?.root?.traverse(o=>visit(o,false,true))
+  // A tree may enter either pass alone or as part of a grove. Prepare
+  // its foreground cutaway too, before the rider takes the first step.
+  for(const e of V.plantings)if(e.root.visible&&e.page?.visible){
+   const body=e.page.children[0]
+   visit(body,false,true);visit(body,true,true);shadow(casters,body,true)
+   if(!treeFront&&e.canopy){
+    treeFront=true;M.previewFront(e.page,true,o=>visit(o,false,true))
+   }
+  }
+  const pending=[]
+  if(batch.children.length)pending.push(r.compileAsync(batch,V.camera,V.scene))
+  if(casters.children.length){
+   const saved=r.getRenderTarget()
+   try{r.setRenderTarget(linear);pending.push(r.compileAsync(casters,V.camera,lightPass))}
+   finally{r.setRenderTarget(saved)}
+  }
+  return Promise.all(pending)
+ }
+ try{
+  const loaded=M.loaded.size,first=collect()
+  // Incoming geometry may need a second material variant. Submit it
+  // while the driver is still compiling the original set.
+  await new Promise(resolve=>setTimeout(resolve,24))
+  // Newly attached facades can uncover the stall steam, tree silhouettes
+  // and the Xiangtan window. Reconcile those dependencies without taking
+  // a simulation step, before the second batch chooses visible materials.
+  if(M.loaded.size!==loaded)V.update(0)
+  const pending=M.loaded.size
+  await Promise.all([first,collect()])
+  if(M.loaded.size!==pending){
+   V.update(0);await collect()
+  }
+  // Resolve the linked programs in short batches before the first
+  // street. Keep diagnostics on, even on a direct phone visit.
+  function* bindings(){
+   for(const p of [...r.info.programs])if(p.program&&p.isReady?.()){
+    p.getUniforms();p.getAttributes()
+    yield
+   }
+  }
+  await assemble(bindings())
+  await assemble(firstBuffers(r,clip))
+ }finally{linear.dispose();for(const mesh of proxies)mesh.dispose()}
+}
+// For direct arrivals, upload large geometry and the nearest labels
+// before the first colour pass. Each invisible mesh shares the original
+// BufferGeometry. No pixel is drawn and no shadow state crosses a yield.
+function* firstBuffers(r,clip){
+ const pages=new Set(),maps=new Set()
+ V.scene.traverseVisible(o=>{
+  const g=o.geometry,m=o.material
+  if(!o.isMesh||!g||!m||o.frustumCulled&&!clip.intersectsObject(o))return
+  if(g.attributes.position?.count>3000)pages.add(g)
+  if(m.map?.image&&m.map.isTexture&&!m.map.isRenderTargetTexture)maps.add(m.map)
+ })
+ const mat=new THREE.MeshBasicMaterial({visible:false})
+ const proxy=new THREE.Group()
+ let left=pages.size
+ for(const g of pages){
+  const mesh=new THREE.Mesh(g,mat);mesh.frustumCulled=false
+  proxy.add(mesh)
+  if(--left&&proxy.children.length<12&&g.attributes.position.count<80000)continue
+  const auto=r.autoClear,reset=r.info.autoReset,dirty=r.shadowMap.needsUpdate
+  try{
+   r.autoClear=r.info.autoReset=r.shadowMap.needsUpdate=false
+   r.render(proxy,V.camera)
+  }finally{r.autoClear=auto;r.info.autoReset=reset;r.shadowMap.needsUpdate=dirty}
+  proxy.clear()
+  yield
+ }
+ for(const map of maps){r.initTexture(map);yield}
+}
+// Upload before linking. A large texture copy during parallel linking can
+// force the GPU queue to drain and hold up the whole first frame.
+function* uploadMaps(){
+ for(const tex of textures())if(tex?.image){
+  V.renderer.initTexture(tex)
+  yield
+ }
+}
+// Each program is compiled with the same lights and defines it will use
+// on the street. No mock render, readback, second camera or invisible draw.
+// Queue one small job per idle slice, in the order the town becomes visible.
+let warming=false,secondLook=null
+function warmMaterials(){
+ const r=V.renderer
+ if(warming||pausedPreview||!r?.compile)return
+ warming=true
+ const materials=new Map(),programs=new Set(),queue=[],events=new AbortController()
+ // Warming the rider, the next street and the spray first also benefits
+ // visitors who arrived through a direct link or skipped the construction.
+ const direct=!S.opening,known=new Set(),warmingUp=[],seenGPU=new Set()
+ const asyncLink=r.extensions.has('KHR_parallel_shader_compile')
+ function remember(o,instance,id){
+  const props=r.properties.get(o.material),program=props.currentProgram
+  if(program&&!!props.skinning===!!o.isSkinnedMesh&&!!props.morphTargets===!!o.morphTargetInfluences&&!!props.instancing===(instance||!!o.isInstancedMesh)&&!!props.instancingColor===!!o.instanceColor)known.add(id)
+ }
+ function reflect(){
+  const program=warmingUp[0]
+  if(!program||!program.isReady())return
+  warmingUp.shift()
+  // This walks already linked attribute tables during a gap between frames.
+  // Keep the engine's shader diagnostics enabled.
+  program.getUniforms();program.getAttributes()
+ }
+ let resume=0,passes=0,prepared=false,alternate=false,preparingTea=!!S.opening
+ let crowns=false,facades=false,panels=!!S.opening,weather=true
+ // A shadow pass has street lights but no fog. Use the same program
+ // variant as the renderer without changing the real scene's haze.
+ const samples=new THREE.Group(),depths=new Set(),lightPass=Object.create(V.scene)
+ const mirrors=new WeakMap()
+ const plainDepth=new THREE.MeshDepthMaterial({depthPacking:THREE.RGBADepthPacking,side:THREE.DoubleSide})
+ lightPass.fog=null
+ // A tiny private target picks the depth pass's linear colour encoding,
+ // even if the first sun map has not been allocated by the paper yet.
+ const linear=new THREE.WebGLRenderTarget(1,1,{depthBuffer:false})
+ function preview(o){samples.add(o);collect(o)}
+ function depth(o,instance=false){
+  let mat=o?.customDepthMaterial
+  if(!mat&&o.material?.side===THREE.DoubleSide)mat=plainDepth
+  if(!mat||!o.castShadow)return
+  const key=mat.customProgramCacheKey()+'/'+instance+'/'+!!o.morphTargetInfluences
+  if(depths.has(key))return
+  depths.add(key)
+  const mesh=new THREE.Mesh(o.geometry,mat)
+  samples.add(mesh);collect(mesh,instance)
+ }
+ const idle=window.requestIdleCallback?f=>requestIdleCallback(f,{timeout:180}):f=>setTimeout(()=>f({timeRemaining:()=>6}),24)
+ function pause(e){if(!S.opening&&(e.type!=='pointermove'||e.buttons))resume=performance.now()+74}
+ for(const name of ['pointerdown','pointermove','wheel','keydown'])addEventListener(name,pause,{capture:true,passive:true,signal:events.signal})
+ function finish(){events.abort();linear.dispose();secondLook=null;programs.clear();materials.clear();known.clear();seenGPU.clear();warmingUp.length=queue.length=0}
+ function again(){if(!events.signal.aborted)idle(next)}
+ function collect(o,instance=false){
+  const mat=o.material
+  if(!mat||Array.isArray(mat)||!o.geometry)return
+  const kind=o.isSkinnedMesh?8:o.instanceColor?4:(instance||o.isInstancedMesh)?2:o.morphTargetInfluences?16:1
+  const seen=materials.get(mat)||0
+  if(seen&kind)return
+  materials.set(mat,seen|kind)
+  // ShaderMaterial uses its sources as part of the key, even if the hook
+  // is the same. A transparent side and a batched tree have different keys.
+  const key=mat.customProgramCacheKey()
+  const id=[mat.type,key,kind,mat.side,mat.defines&&JSON.stringify(mat.defines),!!mat.map,!!mat.vertexColors,!!mat.transparent,!!mat.forceSinglePass,!!mat.fog,!!mat.toneMapped,!!mat.flatShading,mat.vertexColors&&o.geometry.attributes.color?.itemSize,instance||!!o.isInstancedMesh,!!o.instanceColor,mat.isShaderMaterial?mat.vertexShader+mat.fragmentShader:''].join('/')
+  remember(o,instance,id)
+  if(programs.has(id))return
+  programs.add(id)
+  const travel=/rider|longjing|vehicle/.test(key)||/impala|wheel|CAMP/.test(o.name)
+  const roadside=direct&&(/boat-local|ways-|tree-front|foliage-shape|fleet-/.test(key)||mat.isMeshPhongMaterial)
+  const order=(direct&&travel||roadside||mirrors.has(o)||mat.isMeshDepthMaterial&&kind===1)?-1:/^bay-lambert-.*-finish/.test(key)||mat===Bay.Cast.cloth?0:
+   /^(bay-floor|bay-wet-masonry)/.test(key)||mat.isMeshStandardMaterial||mat.isMeshPhongMaterial?1:
+   /^(bay-lambert|ways-)|yun-weather/.test(key)||travel?2:3
+  queue.push({o,instance,order,id})
+ }
+ function gather(){
+  Bay.Grove?.prepare?.()
+  V.scene.traverse(o=>{
+   collect(o)
+   if(M.isFixture(o)){
+    collect(o,true)
+    if(o.castShadow)depth(o,true)
+   }
+   if(o.castShadow&&o.isMesh&&!o.isInstancedMesh&&!o.isSkinnedMesh)depth(o)
+  })
+  if(!passes&&!preparedView&&!direct)Bay.Terrain.mirrorMaterials((o,instance,scene)=>{
+   samples.add(o);mirrors.set(o,scene);collect(o,instance)
+  })
+  if(!facades){
+   for(const e of V.buildings.values())if(e.page&&e.building?.fit){
+    M.previewFront(e.page,false,preview);facades=true;break
+   }
+  }
+  for(const e of V.plantings)if(e.page){
+   const o=e.page.children[0];collect(o,true)
+   if(!crowns&&e.canopy){M.previewFront(e.page,true,preview);depth(o,true);crowns=true}
+  }
+  for(let i=queue.length-1;i>=0;i--)if(known.has(queue[i].id))queue.splice(i,1)
+  queue.sort((a,b)=>a.order-b.order)
+ }
+ function link({o,instance,id}){
+  if(!o.parent)return
+  remember(o,instance,id);if(known.has(id))return
+  // Restrict compilation to this mesh. Never reparent an object being
+  // animated or let a group pull all of its descendants into this slice.
+  const proxy=instance?new THREE.InstancedMesh(o.geometry,o.material,1):
+   o.children.length?Object.assign(Object.create(o),{children:[]}):o
+  try{
+   if(o.material.isMeshDepthMaterial||mirrors.has(o)){
+    const saved=r.getRenderTarget()
+    try{r.setRenderTarget(linear);r.compile(proxy,V.camera,mirrors.get(o)||lightPass)}
+    finally{r.setRenderTarget(saved)}
+   }else r.compile(proxy,V.camera,V.scene)
+   const program=r.properties.get(o.material).currentProgram
+   if(asyncLink&&program?.isReady&&!seenGPU.has(program)){
+    seenGPU.add(program);warmingUp.push(program)
+   }
+  }
+  finally{if(instance)proxy.dispose()}
+ }
+ // These jobs consume the already decoded landscape. No far page is
+ // attached early, so its first visible state still belongs to the lens.
+ let preparedView=false
+ function prepareView(){
+  const end=performance.now()+2.1
+  do{
+   if(Bay.Life?.prepareCrowd?.()===false)continue
+   if(Bay.Drift?.queueView?.()===false)continue
+   if(Bay.Scenery?.stats.status==='working')return false
+   if(Bay.WestLake?.queueView?.()===false||Bay.WestGarden?.queueView?.()===false)continue
+   return true
+  }while(performance.now()<end&&!navigator.scheduling?.isInputPending?.())
+  return false
+ }
+ const pendingTextures=direct?[]:textures()
+ function next(slice){
+  if(S.failed||events.signal.aborted){finish();return}
+  if(document.hidden){document.addEventListener('visibilitychange',again,{once:true,signal:events.signal});return}
+  const trip=Bay.Motion?.trip
+  // Deep links have no construction scene to hide first-use linking.
+  // Keep a small parallel queue ahead of a moving rider, but always
+  // yield to a gesture, a missed budget or a synchronous shader driver.
+  const moving=trip?.elapsed>.12&&trip.elapsed>trip.begin
+  const blocked=moving&&(!direct||!asyncLink||slice.timeRemaining()<4)
+  if(S.paused||S.busy||Bay.UI?.changingView||!S.opening&&(performance.now()<resume||blocked||Bay.player?.jump)){
+   setTimeout(again,S.paused?720:65);return
+  }
+  if((!slice.didTimeout&&slice.timeRemaining()<3)||navigator.scheduling?.isInputPending?.()){setTimeout(again,14);return}
+  try{
+   if(pendingTextures.length){
+    const tex=pendingTextures.shift()
+    if(tex?.image)r.initTexture(tex)
+   }else if(panels&&V.buildings.get('A1')?.page){
+    panels=false;Bay.Dot.preparePanels()
+   }else if(weather){
+    weather=false;Bay.Climate?.prepareWeather?.()
+   }else if(!prepared){
+    prepared=true;gather()
+   }else if(!preparedView&&(queue.length===0||queue[0].order>1)){
+    preparedView=prepareView()
+    if(preparedView)gather()
+   }else if(direct&&asyncLink&&queue.length&&warmingUp.length<5&&(!warmingUp.length||!warmingUp[0].isReady())){
+    const end=performance.now()+1.1
+    do{link(queue.shift())}
+    while(queue.length&&warmingUp.length<5&&performance.now()<end)
+   }else if(warmingUp.length){
+    // A diagnostic read for a linked program can still synchronise
+    // unrelated pending links on Metal. Bound this queue to one program.
+    reflect()
+   }else if(queue.length&&(!S.opening||!preparingTea||Bay.TeaFields.pending||queue[0].order<3||alternate)){
+    link(queue.shift());alternate=false
+   }else if(preparingTea&&S.opening&&!Bay.TeaFields.pending){
+    preparingTea=!Bay.TeaFields.prepare()
+    alternate=true
+   }else if(!passes&&S.opening){
+    Bay.Chimes?.prepare?.()
+    if(Bay.Climate?.weather==='rain')Bay.Climate.prepareWeather()
+    passes++;gather()
+   }else if(S.opening&&S.progress<.585){
+    // No idle polling loop while a visitor is reading the opening hint.
+    if(S.waiting){secondLook=again;return}
+    setTimeout(again,170);return
+   }else if(passes===1&&S.opening||!S.opening&&passes<2){
+    passes++;gather()
+   }else if(asyncLink){
+    // A cached program can be acquired by a different material before
+    // its first real draw. Finish introspection once for each shared key.
+    for(const p of r.info.programs)if(p.isReady&&!seenGPU.has(p)){
+     seenGPU.add(p);warmingUp.push(p)
+    }
+    if(!warmingUp.length){finish();return}
+   }else{finish();return}
+  }catch{finish();return}
+  again()
+ }
+ again()
+}
+
+
 function prepPlayer(){
  let dest=plan.stops[params.get('stop')],where=plan.towns.indexOf(params.get('city'))
  if(where<0)where='ahbx'.indexOf(params.get('city')||'?')
@@ -98,10 +453,11 @@ function prepPlayer(){
  if(dest?.id)dest={...dest,angle:Bay.UI.facing(dest)}
  // A normal launch always starts with Dot. Only an explicit destination or
  // reduced motion goes directly to the street, even for returning visitors.
- const fast=!!dest||!!Bay.Reader?.entry?.()||O.reduced
+ const fast=!!dest||!!Bay.Reader?.entry?.()||O.reduced||!!S.request||skipPending
  const target=params.has('p')&&+params.get('p')<1?V.homes[0]:dest||V.homes[0],player=Bay.Motion?.init(target)||{...target}
  if(!player.root){const body=YunCharacter.create({scale:1.72});player.root=body.root;player.root.position.set(target.x,0,target.z);player.root.rotation.y=target.angle||.54}
- S.progress=params.has('p')?N.clamp(+params.get('p')||0):(fast?1:0);S.opening=S.progress<1
+ if(!S.paper)S.progress=params.has('p')?N.clamp(+params.get('p')||0):(fast?1:0)
+ S.opening=S.progress<1
  S.waiting=S.opening&&!params.has('p')&&!primed
  S.town=N.city(player);Bay.player=player;return player
 }
@@ -111,9 +467,13 @@ let last=0,rate=1,impulse=0,primed=false,skipPending=false,endInput,lastWheel=-I
 function stroke(distance){
  if(!primed){
   primed=true;S.waiting=false
-  if(!S.started&&earlyDot)earlyDot.classList.add('dot-pressed')
+  if(!S.paper&&!S.started&&earlyDot)earlyDot.classList.add('dot-pressed')
   document.body?.classList.remove('dot-waiting')
-  if(S.started){last=performance.now();warmStreets()}
+  last=performance.now()
+  if(S.started){
+   warmStreets()
+   if(secondLook){secondLook();secondLook=null}
+  }
  }else impulse=Math.min(1,impulse+Math.min(.42,distance*.006))
 }
 // Compare both event and delivery times. Displaying the first street frame
@@ -132,7 +492,11 @@ function wheelTail(e){
 }
 function watchOpening(){
  const events=new AbortController(),held=new Set()
- const on=(name,fn)=>addEventListener(name,fn,{capture:true,passive:false,signal:events.signal})
+ const handlers={}
+ const on=(name,fn)=>{
+  handlers[name]=fn
+  addEventListener(name,fn,{capture:true,passive:false,signal:events.signal})
+ }
  const active=()=>S.opening&&!S.failed&&!S.paused&&!document.hidden&&!params.has('p')&&!O.reduced
  const control=e=>e.target.closest?.('a,button,textarea,input,select,summary,[contenteditable]')
  let drag=null
@@ -164,7 +528,7 @@ function watchOpening(){
  on('pointerdown',e=>{
   if(!active()||control(e)||!e.isPrimary||e.button!==0)return
   drag={id:e.pointerId,x:e.clientX,y:e.clientY,threshold:e.pointerType==='mouse'?10:8}
-  if(e.target.id==='street'&&e.isTrusted)e.target.setPointerCapture(e.pointerId)
+  if(e.target.id==='street'&&e.isTrusted&&e.eventPhase)e.target.setPointerCapture(e.pointerId)
  })
  function move(e){
   if(!drag||drag.id!==e.pointerId||!active())return
@@ -181,6 +545,7 @@ function watchOpening(){
   drag=null
  })
  on('blur',e=>{if(e.target===window)release(true)})
+ Bay.acceptInput(handlers)
  return release
 }
 // The opening is longer than the old 170-frame test. Observe full streets
@@ -213,20 +578,45 @@ function finish(){
  document.body.classList.remove('opening','dot-waiting')
  if(document.activeElement===$('skip'))$('street').focus({preventScroll:true})
  Bay.Motion?.cancel();V.update(0);V.draw()
- if(wasWaiting)warmStreets()
+ warmHillside()
+ if(wasWaiting){warmStreets();secondLook?.();secondLook=null}
 }
+// The same gesture clock drives the early paper and the finished street.
+// On an unusually slow connection, settle gently at the completed blueprint
+// instead of jumping over the first model or replaying the opening.
+function advance(dt){
+ if(params.has('p'))return
+ rate+=(1+.245*impulse-rate)*(1-Math.exp(-17*dt))
+ impulse*=Math.exp(-3.6*dt)
+ let step=dt*rate/8.5
+ if(!S.started)step=Math.min(step,Math.max(0,.244-S.progress)*.078)
+ S.progress=Math.min(1,S.progress+step)
+}
+let lastTrip
 function tick(dt){
  if(S.paused||document.hidden||pausedPreview&&S.frames>0)return
  if(S.waiting){Bay.Dot?.standby(V.renderer,dt);return}
+ if(!S.started){
+  if(!S.paper||skipPending)return
+  const before=S.progress
+  advance(dt)
+  if(S.progress-before<1e-7)return
+  S.seconds+=dt
+  V.draw()
+  return
+ }
  S.seconds+=dt;S.frames++
  if(S.opening){
-  if(!params.has('p')){
-   rate+=(1+.245*impulse-rate)*(1-Math.exp(-17*dt))
-   impulse*=Math.exp(-3.6*dt)
-   S.progress=Math.min(1,S.progress+dt*rate/8.5)
-  }
+  advance(dt)
   if(S.progress>=1-1e-9){finish();return}
- }else Bay.Motion?.step(dt)
+ }else{
+  Bay.Motion?.step(dt)
+  const trip=Bay.Motion?.trip
+  if(trip!==lastTrip){
+   lastTrip=trip
+   if(trip?.bike&&!pausedPreview)M.ahead(trip)
+  }
+ }
  V.update(dt);Bay.UI?.update();Bay.Audio?.update(dt);V.draw()
 }
 function frame(t){
@@ -238,24 +628,61 @@ function frame(t){
  }catch(e){fail(e);return}
  requestAnimationFrame(frame)
 }
-async function main(){
- if(!O.reduced)endInput=watchOpening()
- // This small script is first, so early input survives deferred asset loads.
- if(document.readyState==='loading'){
-  await new Promise(resolve=>document.addEventListener('DOMContentLoaded',resolve,{once:true}))
-  ;({Nav:N,View:V,Models:M,plan}=Bay)
+// Keep expensive procedural work out of a single browser task. Yield to
+// input and the compositor, without waiting a whole refresh per operation.
+async function assemble(jobs){
+ let until=performance.now()+5
+ for(const checkpoint of jobs){
+  if(checkpoint?.then)await checkpoint
+  if(performance.now()<until&&!navigator.scheduling?.isInputPending?.())continue
+  // Repeated boosted continuations can push animation frames back even
+  // when every slice is short. Leave the paper and input at foreground priority.
+  if(S.paper&&window.scheduler?.postTask)await scheduler.postTask(()=>{},{priority:'background'})
+  else if(window.scheduler?.yield)await scheduler.yield()
+  else await new Promise(resolve=>setTimeout(resolve,0))
+  until=performance.now()+5
  }
+}
+function beginPaper(){
+ if(!earlyDot||S.failed||S.request||skipPending||!Bay.Dot||!Bay.View)return
+ try{
+  ;({Nav:N,View:V,Models:M,plan}=Bay)
+  S.progress=0;S.frames=0;S.waiting=!primed
+  V.paper();S.paper=true
+  if(S.waiting)document.body.classList.add('dot-waiting')
+  releaseFrame()
+  last=performance.now();requestAnimationFrame(frame)
+ }catch(e){fail(e)}
+}
+async function main(){
+ if(S.failed)return
+ if(!O.reduced)endInput=watchOpening()
+ $('skip').onclick=finish
+ $('paper').addEventListener('load',beginPaper,{once:true})
+ const resize=()=>{
+  if(!V?.renderer||S.failed)return
+  V.resize()
+  if(S.started||S.paper)V.draw()
+  if(S.started)Bay.UI?.update()
+ }
+ addEventListener('resize',resize)
+ await new Promise(resolve=>document.addEventListener('DOMContentLoaded',resolve,{once:true}))
+ if(S.failed)return
+ ;({Nav:N,View:V,Models:M,plan}=Bay)
  if(!V||!window.THREE||!M||!window.MeshoptDecoder)throw Error('街景组件未能打开')
+ Bay.Scenery?.begin?.()
  await Bay.Cast.ready()
  const player=prepPlayer()
- S.frames=0;V.init(player);Bay.Scenery?.prepare();Bay.Life?.welcomeSpace?.(player);V.bootstrap(S.town,S.opening)
  const focus=plan.blocks.filter(e=>e.city===S.town).sort((a,b)=>N.dist(a,player)-N.dist(b,player))[0]
+ const district=M.fetchBlock(focus.id,true)
+ // Record a failed fetch immediately even while the first terrain is being made.
+ district.catch(()=>{})
+ S.frames=0
+ await assemble(V.populate(player))
+ Bay.Life?.welcomeSpace?.(player);V.bootstrap(S.town,S.opening)
  if(S.opening)document.body.classList.add('opening')
  else {document.body.classList.remove('opening');endInput?.()}
  Bay.Motion?.listen();Bay.UI?.init()
- const resize=()=>{V.resize();V.draw();Bay.UI?.update()}
- addEventListener('resize',resize)
- $('skip').onclick=finish
  $('street').addEventListener('webglcontextlost',e=>{e.preventDefault();S.paused=true;V.remember();fail('显卡暂时停止响应。')})
  const cancel=()=>{
   endInput?.(true);lastWheel=lastDelivered=-Infinity;lastSpin=0;impulse=0;rate=1
@@ -265,18 +692,30 @@ async function main(){
  // A history restore resumes the current document. Ignore time spent frozen.
  addEventListener('pageshow',e=>{if(e.persisted)last=performance.now()})
  document.addEventListener('visibilitychange',()=>{last=performance.now();if(document.hidden)cancel();Bay.Audio?.visibility()})
- await Promise.all([M.fetchBlock(focus.id,true),Bay.Terrain.field.image?null:new Promise(r=>{const i=setInterval(()=>{if(Bay.Terrain.field.image||Date.now()-start>1800){clearInterval(i);r()}},10);const start=Date.now()})])
- V.cull(true);V.update(0);V.draw();S.started=true
+ if(!S.opening){
+  await Bay.Terrain.ready
+  await assemble(uploadMaps())
+ }
+ await Promise.all([district,Bay.Terrain.ready])
+ V.cull(true);V.update(0)
+ if(!S.opening){
+  if(window.scheduler?.yield)await scheduler.yield()
+  await primeView()
+ }
+ V.draw();S.started=true
  const pendingGesture=S.waiting
  if(pendingGesture)document.body.classList.add('dot-waiting')
  releaseFrame()
- if(skipPending&&S.opening)finish()
+ const request=Bay.takeRequest()
+ if((skipPending||request)&&S.opening)finish()
  else if(!S.opening)Bay.UI?.ready()
  Bay.Reader?.launch()
- last=performance.now();requestAnimationFrame(frame)
- ;if(window.requestIdleCallback)requestIdleCallback(N.prepare,{timeout:1650});else setTimeout(N.prepare,10)
+ if(request==='works')Bay.Reader?.open(request)
+ last=performance.now();if(!S.paper)requestAnimationFrame(frame)
+ if(window.requestIdleCallback)requestIdleCallback(N.prepare,{timeout:1650});else setTimeout(N.prepare,10)
+ warmMaterials()
+ if(!S.opening)warmHillside()
  if(!pendingGesture)warmStreets()
- else if(!navigator.connection?.saveData)warmMaterials()
 }
 Bay.App={finish,tick,wheelTail}
 main().catch(fail)

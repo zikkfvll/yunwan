@@ -369,7 +369,7 @@ function update(dt=0,player){
  const mid=view.mid||player||{x:X,z:Z},dx=X-mid.x,dz=Z-mid.z
  const u=.809017*dx-.587785*dz,v=.829038*Y-.328685*dx-.452397*dz
  const width=view.w,top=view.camera?.top??view.h/2,bottom=view.camera?.bottom??-view.h/2
- root.visible=!S.opening&&width<151&&abs(u)<.5*width+5.02&&v<top+5.84&&v>bottom-2.89
+ root.visible=(!S.opening||S.progress>=.972)&&width<151&&abs(u)<.5*width+5.02&&v<top+5.84&&v>bottom-2.89
  if(!root.visible){inside=false;return}
  const time=O.reduced||S.paused?0:min(.16,max(0,dt))
  const lite=O.quality==='low'||O.quality==='auto'&&view.quality===0||width>70

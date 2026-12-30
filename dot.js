@@ -15,6 +15,9 @@ const between=(a,b,t)=>a.map((x,i)=>mix(x,b[i],t))
 const windowAt=(t,a,b,edge)=>smooth(a,a+edge,t)*(1-smooth(b-edge,b,t))
 const camera=new T.OrthographicCamera(0,1,0,-1,.1,600),editor=new T.Scene()
 const bright=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide})
+// The editor has its own key light. Street lamps are for the installed
+// fixtures and must not alter Dot's gloves while it waits on the paper.
+const felt=Cast.cloth.clone()
 const part=(id,mat)=>Cast.part('dot.'+id,false,mat)
 const pointers=[],workers=[],bridges=[],occupied=[],cache=new WeakMap()
 const debug=Bay.test?{tips:[],hands:[],building:null}:null
@@ -195,11 +198,11 @@ function anchor(e,phase,pt,t=e.rise){
 }
 
 function builder(i){
- const root=new T.Group(),body=new T.Group(),shell=part(i),eyes=part('eyes',bright)
+ const root=new T.Group(),body=new T.Group(),shell=part(i,felt),eyes=part('eyes',bright)
  root.name='Dot · '+['木窗','踏步','蕨叶','系船环','桥灯','檐灯'][i]
  root.add(body);body.add(shell,eyes);editor.add(root);root.visible=false
  const sides=[-1,1].map(side=>{
-  const shoe=part('shoe'),glove=part('mitten'),arm=part('sleeve')
+  const shoe=part('shoe',felt),glove=part('mitten',felt),arm=part('sleeve',felt)
   root.add(shoe,glove,arm)
   return {side,shoe,glove,arm}
  })
@@ -224,7 +227,6 @@ function makeKit(){
   rack.name='Dot · 竹园';rack.scale.copy(fit);home.root.add(rack)
   stone=mount('stone',rack);fern=mount('fern',rack)
   beams=[mount('bamboo',rack),mount('bamboo',rack)]
-  lamp=view.plantings.filter(e=>e.kind==='lamp'&&e.city===0).sort((a,b)=>a.x-b.x)[0]
   const bank=plan.land.find(([city])=>city===0)?.[1][0]
   const moor=bank?.reduce((v,p)=>hypot(p[0]+8,p[1]-72)<hypot(v[0]+8,v[1]-72)?p:v)
   if(moor){
@@ -238,6 +240,9 @@ function makeKit(){
  }
 }
 function init(){
+ if(view.plantings.length){
+  lamp=view.plantings.filter(e=>e.kind==='lamp'&&e.city===0).sort((a,b)=>a.x-b.x)[0]
+ }
  if(initialized)return
  initialized=true;home=view.buildings.get('A1')
  camera.position.z=300
@@ -251,6 +256,9 @@ function resize(){
  size=clamp(Math.sqrt(min(width/1220,height/760)),.79,1.22)
  camera.right=width;camera.bottom=-height;camera.updateProjectionMatrix()
 }
+// Group the tool anchors once while the paper is still flat. A quick
+// skip or an early gesture can always resolve them on first use.
+function preparePanels(){if(home?.page&&fit.x&&fit.z)describe(home)}
 function prepareHouse(){
  const t=home.rise
  if(t>0&&t<1)describe(home)
@@ -426,6 +434,9 @@ function sprout(o,k,whole=false){
  if(whole)o.scale.multiplyScalar(k)
  else o.scale.y*=k
  o.position.y*=k
+ // Static roots normally keep their baked transform. The construction
+ // pass temporarily borrows them, including their fixed GLB children.
+ if(!o.matrixAutoUpdate)o.updateMatrix()
 }
 const lampScale=t=>smooth(.676,.785,t)
 function streets(t){
@@ -493,6 +504,7 @@ function beginOpening(renderer,scene,cam){
    const o=growing[i]
    o.scale.set(growing[i+1],growing[i+2],growing[i+3])
    o.position.y=growing[i+4]
+   if(!o.matrixAutoUpdate)o.updateMatrix()
    o.updateMatrixWorld(true)
   }
   faded.length=growing.length=0
@@ -934,7 +946,7 @@ function paint(renderer,alone){
   renderer.render(editor,camera)
  }finally{editor.background=null;renderer.autoClear=saved}
 }
-Bay.Dot={init,resize,update,draw,standby,clear,prepareOpening,beginOpening}
+Bay.Dot={init,preparePanels,resize,update,draw,standby,clear,prepareOpening,beginOpening}
 if(debug)Bay.Dot.debug=debug
 })()
 

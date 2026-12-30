@@ -1118,7 +1118,7 @@ function reserve(tr){
  for(const q of tr.track){
   const rolling=!tr.walk&&q.d>=lo-.04&&q.d<=hi+.04
   q.half=rolling?(tr.bike?1.27:.55):0
-  q.fx=sin(q.a);q.fz=cos(q.a);q.getOn=tr.bike&&rolling&&(q.d<lo+.06||q.d>hi-.06)
+  q.fx=sin(q.a);q.fz=cos(q.a);q.getOn=tr.bike&&rolling&&(!tr.rolling&&q.d<lo+.06||q.d>hi-.06)
   q.skip=N.onBridge(q,2.36)?.916:rolling?tr.bike?1.19:1.36:1.22
  }
  const p=Bay.Motion.player
@@ -1430,6 +1430,9 @@ function birdProjection(b){
   slope:{value:new T.Vector2()},density:{value:0},shore:{value:0},
   rims:{value:new Float32Array(64*4)},deck:{value:new T.Vector4()},
   sunlight:{value:new T.Matrix4()},depths:{value:null},texel:{value:new T.Vector2()}}
+ const climate=Bay.Climate?.uniforms
+ if(climate){u.ycLayer=climate.ycLayer;u.ycClouds=climate.ycClouds}
+ const filter=Bay.Climate?.cloudLight||'float ycTransmission(vec3 p){return 1.;}\n'
  function receiver(y,label){
   const mat=new T.ShaderMaterial({
    uniforms:{...u,level:{value:y},plane:{value:v()}},transparent:true,side:T.DoubleSide,
@@ -1450,7 +1453,7 @@ function birdProjection(b){
      gl_Position=projectionMatrix*viewMatrix*vec4(p+vec3(0.,.006,0.),1.);
      if(pinion>3.5&&tucked>.5)gl_Position=vec4(2.,2.,2.,1.);
     }`,
-   fragmentShader:`
+   fragmentShader:filter+`
     #include <packing>
     uniform vec4 rims[64],deck;
     uniform vec2 slope,texel;
@@ -1479,7 +1482,7 @@ function birdProjection(b){
       if(level>=0.){if(!dry(shoreAt))discard;}
       else if(dry(shoreAt)||dry(shoreAt-level*slope))discard;
      }
-     float amount=density*(level<0.?.64:1.);
+     float amount=density*(level<0.?.64:1.)*ycTransmission(vec3(shoreAt.x,level,shoreAt.y));
      if(texel.x>0.&&all(greaterThan(shadeAt,vec3(.001)))&&all(lessThan(shadeAt,vec3(.999)))){
       float clear=(lit(vec2(-.5,-.5))+lit(vec2(.5,-.5))+lit(vec2(-.5,.5))+lit(vec2(.5,.5)))*.25;
       amount*=clear;
@@ -1643,7 +1646,7 @@ function crowdPart(mesh,cache){
  const part={pick,index}
  cache.set(g,part);return part
 }
-function makeDistantPeople(){
+function* makeDistantPeople(){
  const cache=new WeakMap(),jobs=[],bones=[],shadows=[],entries=[]
  const xyz=[],normals=[],colors=[],indices=[],joints=[],weights=[]
  const hidden=new T.Matrix4().makeScale(0,0,0)
@@ -1675,11 +1678,13 @@ function makeDistantPeople(){
    }
    bones.push(bone);jobs.push({person,o,bone})
   })
+  yield
  }
  const geometry=new T.BufferGeometry()
  geometry.setAttribute('position',new T.Float32BufferAttribute(xyz,3))
  geometry.setAttribute('normal',new T.Float32BufferAttribute(normals,3))
  geometry.setAttribute('color',new T.Float32BufferAttribute(colors,3))
+ yield
  geometry.setAttribute('skinIndex',new T.Uint16BufferAttribute(joints,4))
  geometry.setAttribute('skinWeight',new T.Float32BufferAttribute(weights,4))
  geometry.setIndex(indices)
@@ -1691,8 +1696,24 @@ function makeDistantPeople(){
  const pad=shadows[0].o,contact=new T.InstancedMesh(pad.geometry,pad.material,shadows.length)
  contact.frustumCulled=false;contact.name='远景 · 脚下'
  contact.instanceMatrix.setUsage(T.DynamicDrawUsage)
+ batch.visible=contact.visible=false
  town.add(batch,contact)
  return {batch,contact,entries,shadows,jobs,hidden,active:false}
+}
+// Build a person at a time while the paper sequence is playing. A lens
+// change can finish this same job without losing any live joint matrices.
+let crowdJob
+function prepareCrowd(){
+ if(distantPeople||!town)return true
+ crowdJob??=makeDistantPeople()
+ const next=crowdJob.next()
+ if(!next.done)return false
+ distantPeople=next.value;crowdJob=null
+ // A flying bird will share this receiver program. Neither plane is
+ // visible until it actually crosses the street or the water.
+ const first=birds[0]
+ if(first&&!first.projection)first.projection=birdProjection(first)
+ return true
 }
 function peopleScale(){
  const view=Bay.View
@@ -1700,7 +1721,8 @@ function peopleScale(){
  const manual=(view.zoom||1)<.87||(view.overview||0)>.01
  const far=!S.opening&&manual&&height>0&&height<(distantPeople?.active?24:21)
  if(!distantPeople&&!far)return
- const crowd=distantPeople??=makeDistantPeople()
+ while(!prepareCrowd()){}
+ const crowd=distantPeople
  const {batch,contact,entries,jobs,shadows,hidden}=crowd
  if(far!==crowd.active){
   // Per-mesh camera layers leave root.visible untouched. It is also the
@@ -1757,6 +1779,6 @@ function update(dt,p){
  for(const b of birds)animateBird(b,p,dt)
  peopleScale()
 }
-Bay.Life={init,update,reserve,clearTrip,blocked,welcomeSpace,nearest,pose,afterPose,release,start,ready,hint,anchor,react,
+Bay.Life={init,update,prepareCrowd,reserve,clearTrip,blocked,welcomeSpace,nearest,pose,afterPose,release,start,ready,hint,anchor,react,
  landmarks,locals,visitors,birds,seats}
 })()

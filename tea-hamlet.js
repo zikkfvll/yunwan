@@ -4,12 +4,118 @@
 const B=window.Bay,T=window.THREE
 if(!B||!T)return
 let root
+// Preserve the surveyed meshes and window positions. The additional byte
+// identifies the material even after weathering changes its visible colour.
+const surfaces=[
+ [0xf5e6cb,0xf3efdf],
+ [0x574e48,0x474e50,0x686960,0x525858,0x5b5d5a,0x696a65,0x505355,0x77766b],
+ [0x7b786c,0xb2aa94,0x888574,0xa39b85,0x908d80,0x817f71,0x817966,0x878476,0xbdb7a3,
+  0x918f80,0xa49d89,0x7d7e73,0x857f72,0xbbb59f,0xc5bca6,0xb7ae98],
+ [0x425b5d,0x334f4e],
+ [0xc8a676,0xceac77],
+ [0xaf4228],
+ [0x614232,0x453732,0x995332,0x664836,0x875432]
+]
+const fabric=`
+ varying float teaSurface;
+ float teaSeed(vec2 p){
+  vec3 v=fract(vec3(p.xyx)*vec3(.108,.141,.177));
+  v+=dot(v,v.yzx+23.27);return fract((v.x+v.y)*v.z);
+ }
+ float teaWash(vec2 p){
+  vec2 i=floor(p),a=fract(p);a=a*a*(3.-2.*a);
+  return mix(mix(teaSeed(i),teaSeed(i+vec2(1.,0.)),a.x),
+             mix(teaSeed(i+vec2(0.,1.)),teaSeed(i+1.),a.x),a.y);
+ }
+`
+const southernWall=`
+ // Two dwellings share the draw. u is positive into the front courtyard.
+ bool upper=ycAt.x<13.5;
+ vec3 home=ycAt-(upper?vec3(11.14,4.47,-13.56):vec3(15.89,2.94,-12.875));
+ float kind=floor(teaSurface+.5),eave=upper?4.12:3.92;
+ float u=home.z,v=home.y;
+ vec2 face=vec2(home.x-home.z,v);
+ float px=length(fwidth(ycAt)),near=1.-smoothstep(.041,.148,px);
+ float stain=teaWash(face*vec2(2.67,1.49));
+ float grain=teaSeed(floor(face*31.))-.5;
+ float contact=0.;
+ vec3 teaEmission=vec3(0.);
+ if(kind==1.){
+  // Water marks at the footing, mineral flecks in limewash and a sheltered
+  // strip below each overhang. The gable follows the actual pitch.
+  float roof=eave+(upper?.51:.56)*(1.17-abs(u+1.17));
+  float gutter=1.-smoothstep(.035,.43,roof-v);
+  float porch=(1.-smoothstep(.04,.42,2.01-v))*step(v,2.04)*smoothstep(-.18,.0,u);
+  float foot=1.-smoothstep(.212,.61,v+.19*(stain-.5));
+  float lime=teaWash(face*vec2(8.,4.)+.27*stain);
+  diffuseColor.rgb*=.931+.106*stain+near*(.074*(lime-.5)+.041*grain);
+  diffuseColor.rgb*=mix(vec3(1.),vec3(.724,.764,.661),foot*(.65+.35*ycRain.y));
+  contact=.386*gutter+.294*porch+.116*foot;
+ }else if(kind==2.){
+  // Roof ribs are real geometry. The staggered overlaps run across them.
+  float rib=floor((home.x+2.22)*7.18),course=abs(u+1.17)*4.57+.084*teaSeed(vec2(rib,2.));
+  float lip=fract(course),fine=1.-smoothstep(.041,.107,px);
+  float bite=1.-smoothstep(.013,.119+px*1.8,min(lip,1.-lip));
+  float tile=teaSeed(vec2(rib,floor(course)));
+  diffuseColor.rgb*=(.918+.163*stain+fine*(.206*(tile-.5)-.257*bite+.068*grain))*(1.-.251*ycRain.y);
+ }else if(kind==3.){
+  vec2 block=vec2(home.x-u,v);
+  float course=block.y*4.62;
+  block.x+=.317*mod(floor(course),2.);
+  vec2 uv=vec2(block.x*1.82,course);
+  float joint=1.-smoothstep(.006,.046+px,min(fract(uv.x),1.-fract(uv.x)));
+  float wear=teaWash(face*8.5+stain*.31);
+  diffuseColor.rgb*=.835+.174*stain+.116*wear+near*(.102*grain-.125*joint+.119*teaSeed(floor(uv)));
+  diffuseColor.rgb*=mix(vec3(1.),vec3(.681,.754,.707),ycRain.y);
+  float mortar=1.-smoothstep(.011,.103,abs(fract(course)-.45));
+  contact=.107*near*mortar+.092*(1.-smoothstep(.06,.49,abs(v)));
+ }else if(kind==4.){
+  // Reflected hill above a dark interior, deepened by the top of the reveal.
+  float windowY=v>2.?eave-1.:1.104;
+  float glass=smoothstep(-.47,.41,v-windowY+.073*(stain-.5));
+  diffuseColor.rgb*=mix(vec3(.67,.674,.72),vec3(1.39,1.32,1.27),glass);
+  teaEmission=(1.-ycSky.x)*vec3(.013,.025,.031)*glass;
+ }else if(kind==5.){
+  float falloff=(v>2.?v-eave+.995:v-1.167);
+  float glow=clamp(1.-.79*falloff*falloff-.526*home.x*home.x,.51,1.);
+  float pleat=.058*sin(46.*home.x)*near;
+  teaEmission=ycSky.y*vec3(.914,.476,.157)*(glow+pleat+.094*(stain-.5));
+ }else if(kind==6.){
+  float fade=1.-smoothstep(.063,.111,abs(v-1.579));
+  float rib=.079*cos(155.*(v-1.579))*near;
+  teaEmission=ycSky.y*vec3(.792,.116,.019)*(.34+.66*fade+rib);
+ }else if(kind==7.){
+  float streak=teaWash(face*vec2(24.,1.36)+.48*stain);
+  diffuseColor.rgb*=.887+.183*stain+near*(.204*(streak-.5)+.049*grain);
+ }
+`
+const sillLight=`
+ // Resolve the last few decimetres between a lantern and the recess:
+ // the coarser street probe already carries its light beyond the facade.
+ if(ycSky.y>.001&&kind!=6.&&u>-.012&&u<.54&&v>1.02&&v<1.991){
+  vec3 ray=vec3(upper&&home.x<0.?-.65:.65,1.579,.17)-home;
+  float r2=dot(ray,ray);
+  vec3 n=inverseTransformDirection(normal,viewMatrix);
+  float faceLight=max(0.,dot(n,ray))*inversesqrt(.011+r2);
+  float nearby=(1.-smoothstep(.012,.276,r2))*.027/(.044+r2);
+  outgoingLight+=vec3(.93,.258,.074)*ycSky.y*nearby*faceLight*(diffuseColor.rgb+.029);
+ }
+ outgoingLight+=teaEmission;
+`
 function init(view){
  const J=B.Longjing
  if(root||!J?.root)return root
  root=new T.Group();root.name='龙井 · 南窗茶舍';J.root.add(root)
- const p=[],c=[],ix=[],cache=new Map(),cube=new T.BoxGeometry(1,1,1)
- const col=k=>{if(!cache.has(k))cache.set(k,new T.Color(k).toArray().map(x=>Math.round(x*255)));return cache.get(k)}
+ const p=[],c=[],ix=[],tags=[],cache=new Map(),cube=new T.BoxGeometry(1,1,1)
+ function col(k){
+  let item=cache.get(k)
+  if(!item){
+   item={rgb:new T.Color(k).toArray().map(x=>Math.round(x*255)),kind:1+surfaces.findIndex(row=>row.includes(k))}
+   cache.set(k,item)
+  }
+  tags.push(item.kind)
+  return item.rgb
+ }
  function face(k,...a){
   const i=p.length/3
   for(const v of a){p.push(...v);c.push(...col(k))}
@@ -197,6 +303,7 @@ function init(view){
  const g=new T.BufferGeometry()
  g.setAttribute('position',new T.Float32BufferAttribute(p,3))
  g.setAttribute('color',new T.Uint8BufferAttribute(c,3,true))
+ g.setAttribute('teaKind',new T.Uint8BufferAttribute(tags,1))
  g.setIndex(ix);g.computeVertexNormals();g.computeBoundingSphere();g.computeBoundingBox()
  const m=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide})
  B.Climate?.accent?.(m)
@@ -204,13 +311,14 @@ function init(view){
   const shade=m.onBeforeCompile
   m.onBeforeCompile=function(s,renderer){
    shade.call(this,s,renderer)
-   s.fragmentShader=s.fragmentShader.replace('#include <opaque_fragment>',`
-    float candle=min(distance(diffuseColor.rgb,vec3(.5765,.3804,.1804)),distance(diffuseColor.rgb,vec3(.6157,.4118,.1843)));
-    if(candle<.012)outgoingLight+=ycSky.y*vec3(.86,.466,.164);
-    if(distance(diffuseColor.rgb,vec3(.4275,.0549,.0196))<.01)outgoingLight+=ycSky.y*vec3(.72,.088,.018);
-    #include <opaque_fragment>`)
+   s.vertexShader='attribute float teaKind; varying float teaSurface;\n'+s.vertexShader.replace(
+    '#include <begin_vertex>','#include <begin_vertex>\n teaSurface=teaKind;')
+   s.fragmentShader=fabric+s.fragmentShader
+    .replace('#include <color_fragment>','#include <color_fragment>\n'+southernWall)
+    .replace('#include <lights_fragment_end>','#include <lights_fragment_end>\n reflectedLight.indirectDiffuse*=1.-contact;')
+    .replace('#include <opaque_fragment>',sillLight+'\n#include <opaque_fragment>')
   }
-  m.customProgramCacheKey=()=>'tea-hamlet-windows-v1'
+  m.customProgramCacheKey=()=>'tea-hamlet-windows-v2'
  }
  const house=new T.Mesh(g,m)
  house.name=g.name='茶山人家 · 粉墙黛瓦与晒青竹匾'
