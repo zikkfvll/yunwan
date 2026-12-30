@@ -114,10 +114,16 @@ for(const [,loops] of plan.land)for(const ring of loops)for(const [x,z] of ring)
 for(const {aabb:[l,t,r,b],h} of plan.blocks)for(const x of [l,r])for(const z of [t,b])include(x,z,h)
 centre.addScaledVector(right,(extents.left+extents.right)*.5).addScaledVector(back,(extents.top+extents.bottom)*.5/eye.y)
 const range=()=>max(view.w,min(365,view.h*.98))
+function framing(width,height){
+ const aspect=width/height
+ let w=aspect<.8?min(23.9,max(17.7,aspect*37.4)):aspect<1.13?31.6:aspect<1.34?38:aspect>2.05?49.4:44.68
+ let h=w/aspect
+ if(h<19.6){h=19.6;w=h*aspect}
+ const minZoom=min(w/(extents.right-extents.left+26),h/(extents.bottom-extents.top+32)*Nav.clamp(1-109/height,.66,.97))
+ return {baseW:w,baseH:h,minZoom,width}
+}
 function lens(){
- const {baseW:w,baseH:h}=view
- const m=min(w/(extents.right-extents.left+26),h/(extents.bottom-extents.top+32)*Nav.clamp(1-109/view.height,.66,.97))
- view.minZoom=m
+ const {baseW:w,baseH:h,minZoom:m}=view
  view.zoom=max(m,view.zoom||1)
  const k=min(1/m,max(1/view.zoom,view.rideWidth/w||0))
  view.w=w*k;view.h=h*k
@@ -132,10 +138,13 @@ function lens(){
 function resize(){
  view.width=innerWidth;view.height=innerHeight;view.mobile=innerWidth<=740||innerHeight<=515
  const aspect=innerWidth/innerHeight
- view.w=aspect<.8?min(23.9,max(17.7,aspect*37.4)):aspect<1.13?31.6:aspect<1.34?38:aspect>2.05?49.4:44.68
- view.h=view.w/aspect
- if(view.h<19.6){view.h=19.6;view.w=view.h*aspect}
- view.baseW=view.w;view.baseH=view.h
+ Object.assign(view,framing(innerWidth,innerHeight))
+ // A phone can turn midway through a flight. A narrow desktop window can
+ // likewise fill its display. Include that second footprint in prefetch.
+ const display=globalThis.screen
+ view.expanded=display?.availWidth>innerWidth*1.5&&display.availHeight>0?
+  framing(display.availWidth,display.availHeight):
+  aspect<1?framing(innerHeight,innerWidth):null
  shiftY=aspect<.8?.535:aspect>2?.58:.628
  const low=O.quality==='low'||O.quality==='auto'&&view.quality===0
  const px=min(devicePixelRatio||1,view.mobile?2:1.62,Math.sqrt((view.mobile?1370000:2620000)/(innerWidth*innerHeight)))
@@ -326,14 +335,28 @@ function remember(){
  if(!visitsDirty||S.opening||params.has('p'))return
  visitsDirty=false;Bay.save()
 }
+// The surveyed roots keep their transforms through LOD swaps. Each
+// replacement page installs its own world matrices in Models.updateModel.
+// Let Three initialize the entire street once, and restore automatic
+// traversal before Dot borrows any of these transforms for construction.
+let surveyed=false
+function survey(fixed){
+ surveyed=fixed
+ for(const e of plantings)e.root.matrixWorldAutoUpdate=!fixed
+ for(const district of Bay.Street.towns)for(const o of district.children){
+  if(!o.matrixAutoUpdate)o.matrixWorldAutoUpdate=!fixed
+ }
+}
 function draw(){
  if(!renderer)return
+ if(surveyed&&S.opening)survey(false)
  const draft=S.opening&&S.progress<.255&&!O.reduced
  const target=draft?sheetScene:scene
  const restore=S.opening&&Bay.Dot?.beginOpening(renderer,target,camera),cam=restore?.camera||camera
  try{
   if(!draft)shadow()
   renderer.render(target,cam)
+  if(!surveyed&&!S.opening&&player)survey(true)
  }finally{if(restore)restore()}
  view.tris=renderer.info.render.triangles;view.calls=renderer.info.render.calls
  Bay.Dot?.draw(renderer,cam)

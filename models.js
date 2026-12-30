@@ -590,7 +590,7 @@ function install(kind,x,z,k=1,yaw=0,city=-1,building=null,y=0){
   // Stagger the switch across the grove. Tall specimens hold detail a
   // little longer, and reversing a pinch does not flip the same page back.
   const shape=kind==='ginkgo'?1.12:kind==='bamboo'?.92:1;
-  entry.canopy=kind+'-d';
+  entry.canopy=kind+'-d';entry.distantCrown=false
   entry.spread=.68+.32*k*shape+.102*Math.sin(x*1.73+z*3.192)
  }
  instances.push(entry);return entry
@@ -874,6 +874,16 @@ function cull(x,z,width,city){
  // The animated lens crosses many off-screen boundaries between two
  // settled views. Stream the candidate trees in strips during the flight.
  const flying=!!(Bay.UI?.changingView&&v?.sun?.intensity>0&&!Bay.Outing?.active)
+ // A tall phone can see a long way ahead. Its enclosing circle reaches
+ // entire streets to the side, where a close tree would never appear
+ // before the moving lens switched to the distant version. Water reflects
+ // along the eye direction and keeps the same horizontal screen position.
+ const sweepRight=Bay.UI?.changingView&&!Bay.Outing?.active&&!Bay.Motion?.trip&&
+  !Bay.player?.speed&&v?.buffer&&v?.centre&&v?.right
+ const travel=sweepRight?(v.centre.x-v.buffer.x)*sweepRight.x+(v.centre.z-v.buffer.z)*sweepRight.z:0
+ const expanded=sweepRight&&v.expanded
+ const scaleAfter=expanded?Math.min(103,Math.max(56,expanded.width/16)):0
+ const shadeRight=sweepRight?dx*sweepRight.x+dz*sweepRight.z:0
  const cu=x*.809-z*.588,cv=x*.588+z*.809-offset,step=32
  const l=Math.floor((cu-hw)/step)*step,r=Math.ceil((cu+hw)/step)*step
  const a=Math.floor((cv-hh)/step)*step,b=Math.ceil((cv+hh)/step)*step
@@ -899,9 +909,29 @@ function cull(x,z,width,city){
   if(visible&&e.rise>0||e.building&&d<width+14){
    name=e.kind;
    if(e.building?.far&&(width>118||d>(e.active===name?27:23)))name+='-d'
-   if(e.canopy&&span>street&&!failed.has(e.canopy)){
-    const limit=Math.min(125,Math.max(1.17*street,scale*e.spread));
-    if(span>limit*(e.need===e.canopy?.852:1))name=e.canopy
+   if(e.canopy&&!failed.has(e.canopy)){
+    const limit=Math.min(125,Math.max(1.17*street,scale*e.spread))
+    // Retain hysteresis for the intended detail, independent of an
+    // off-screen substitute. A rotation or interruption may expose it.
+    e.distantCrown=span>street&&span>limit*(e.distantCrown?.852:1)
+    if(e.distantCrown)name=e.canopy
+    else if(sweepRight&&e.need!==name&&!catalog.has(name)&&!pending.has(name)){
+     // Bound the entire near-detail part of the flight, including camera
+     // drift, wind, and the swept shadow of the tallest possible branch.
+     const u=(e.x-v.buffer.x)*sweepRight.x+(e.z-v.buffer.z)*sweepRight.z
+     const sunReach=shadeRight*Math.max(12,10.6*e.k)
+     const pad=5.4*e.k+4.8
+     const treeMax=u-Math.min(sunReach,0)+pad,treeMin=u-Math.max(sunReach,0)-pad
+     const shift=travel*Bay.smooth(1.27,1/v.minZoom,limit/v.baseW)
+     let lo=-.5*limit+Math.min(shift,0),hi=.5*limit+Math.max(shift,0)
+     if(expanded){
+      const end=Math.min(125,Math.max(1.17*(expanded.baseW*1.17),scaleAfter*e.spread))
+      const drift=travel*Bay.smooth(1.27,1/expanded.minZoom,end/expanded.baseW)
+      lo=Math.min(lo,-.5*end+Math.min(drift,0))
+      hi=Math.max(hi,.5*end+Math.max(drift,0))
+     }
+     if(treeMax<lo||treeMin>hi)name=e.canopy
+    }
    }
   }
   if(name&&!failed.has(name))updateModel(e,name,d<11)
@@ -1078,6 +1108,7 @@ function installDrawGroups(view){
   if(!mesh||mesh.instanceMatrix.count<n){
    if(mesh){layer.remove(mesh);mesh.dispose()}
    mesh=bin.mesh=new T.InstancedMesh(first.geometry,first.material,Math.max(8,T.MathUtils.ceilPowerOfTwo(n)))
+   if(tree)bin.slots=[]
    mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
    mesh.receiveShadow=first.receiveShadow;mesh.frustumCulled=false
    if(tree){
@@ -1093,14 +1124,21 @@ function installDrawGroups(view){
    layer.add(mesh)
   }
   mesh.visible=true;mesh.count=n
-  const values=mesh.instanceMatrix.array
+  // Tree pages and surveyed fixtures have fixed world transforms. LOD
+  // swaps replace the mesh. Wind and growth stay in the vertex shader.
+  const values=mesh.instanceMatrix.array,slots=bin.slots
+  let dirty=false
   for(let i=0;i<n;i++){
    const o=items[i],dst=i*16
-   o.matrixWorld.toArray(values,dst)
-   if(mirrored)for(let k=dst;k<dst+16;k+=4)values[k]=-values[k]
+   if(!slots||slots[i]!==o){
+    o.matrixWorld.toArray(values,dst)
+    if(mirrored)for(let k=dst;k<dst+16;k+=4)values[k]=-values[k]
+    if(slots)slots[i]=o
+    dirty=true
+   }
    masks[i]=o.layers.mask;o.layers.mask=0
   }
-  mesh.instanceMatrix.needsUpdate=true
+  if(dirty)mesh.instanceMatrix.needsUpdate=true
  }
  // The bevels of a long embankment, the side of the Longjing ridge and
  // leafy roofs can be well off screen while their enclosing sphere still
@@ -1180,7 +1218,9 @@ function installDrawGroups(view){
   cam=camera;clip.setFromProjectionMatrix(pv.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse))
   const people=Bay.Life
   if(people){
-   for(const c of people.locals)c.root.traverseVisible(rigid)
+   // At distance the crowd owns all rigid parts. Loose cloth and
+   // animated props keep their original draws and never enter a bin.
+   if(!people.crowdActive)for(const c of people.locals)c.root.traverseVisible(rigid)
    for(const b of people.birds)b.root.traverseVisible(rigid)
   }
   // Visible trees share the instanced depth pass as well as the colour

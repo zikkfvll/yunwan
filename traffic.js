@@ -976,6 +976,12 @@ function car(spec,index){
   m.ao(0,.02,0,2.95,L*2+.93,.58,'#161820')
   for(const {x,z} of c.wheels)m.ao(x,.022,z,.927,1.12,.57,'#201d23')
  },false))
+ // The hull, lamp lenses and contact patches follow the chassis. Only
+ // the vehicle and its four steering/rolling pivots change local pose.
+ root.traverse(o=>{
+  if(o===root||c.wheels.some(w=>w.tyre===o))return
+  o.updateMatrix();o.matrixAutoUpdate=false
+ })
  trimLights(c,0)
  return c
 }

@@ -26,6 +26,9 @@ function sound(o,name,scale=1,range=9){
 }
 const shadow=(parent,w,d,z=0,alpha=.224)=>{
  const o=make('落地影',m=>m.ao(0,.008,z,w,d,alpha,'#2d2829'),false)
+ // The support group can move under a flying bird. Its actual contact
+ // mesh is baked at the origin and follows without a new local pose.
+ for(const pad of o.children)pad.matrixAutoUpdate=false
  parent.add(o);return o
 }
 const landmarks=Object.create(null),locals=[],visitors=[],birds=[],seats=Object.create(null),agents=new Map()
@@ -319,8 +322,10 @@ function link(mesh,a,b){
 function citizen(role,city,x,z,angle=0){
  const [name,size]=cast[role]
  const root=group(name,town,x,0,z,angle,U*size),hip=group('胯',root),chest=group('衣',hip),head=group('面容',chest,0,.538,.004)
- part(hip,'folk/waist');part(chest,role+'/coat')
- part(head,role+'/face')
+ // The fitted skin has no local motion. Its parent carries the joint.
+ part(hip,'folk/waist').matrixAutoUpdate=false
+ part(chest,role+'/coat').matrixAutoUpdate=false
+ part(head,role+'/face').matrixAutoUpdate=false
  const eyes=at(part(head,'folk/blink'),0,.107,.07)
  const legs=[],arms=[],seed=(locals.length+1)*3.123
  for(const k of [-1,1]){
@@ -328,7 +333,7 @@ function citizen(role,city,x,z,angle=0){
   legs.push({k,thigh:mirror('folk/thigh'),shin:mirror('folk/shin'),shoe:mirror('folk/shoe'),hip:v(),knee:v(),ankle:v()})
   arms.push({k,sleeve:mirror(role+'/sleeve'),wrist:mirror('folk/wrist'),hand:mirror('folk/palm'),shoulder:v(),elbow:v(),joint:v(),palm:v()})
  }
- shadow(root,.728,.456,.041,.307)
+ shadow(root,.728,.456,.041,.307).matrixAutoUpdate=false
  const c={role,root,hip,chest,head,eyes,legs,arms,city,x,z,angle,size,seed,travel:0,pace:0,focus:0,wait:0,
           tools:{},talk:0,aim:0,turn:angle,still:true}
  locals.push(c)
@@ -1364,7 +1369,7 @@ function flock(id,dx,dz,count,doves=false){
   const size=doves?U*(.977+.06*cos(seed)):U*(.608+.037*sin(seed))
   const root=group(doves?'灰鸽':'麻雀',town,home.x,0,home.z,seed,size)
   const body=group('振翅',root)
-  part(body,key+'body')
+  part(body,key+'body').matrixAutoUpdate=false
   const head=at(part(body,key+'head'),0,.174,.067),feet=part(root,key+'feet')
   const wings=[-1,1].map(k=>at(part(body,key+'wing'+k),k*.042,.121,.031))
   const shade=shadow(root,.325,.483,0,.28)
@@ -1782,5 +1787,5 @@ function update(dt,p){
  peopleScale()
 }
 Bay.Life={init,update,prepareCrowd,reserve,clearTrip,blocked,welcomeSpace,nearest,pose,afterPose,release,start,ready,hint,anchor,react,
- landmarks,locals,visitors,birds,seats}
+ landmarks,locals,visitors,birds,seats,get crowdActive(){return !!distantPeople?.active}}
 })()

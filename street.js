@@ -399,7 +399,10 @@ function poles(){
      m.child(pointer,side*.991,y,.229,[0,0,Math.atan2(dv,du)])
      m.text(word,-side*.241,y-.004,.218,1.899,.632,'#fff7db',null,0,750,'"PingFang SC","Microsoft YaHei"')
      const label=m.root.children[m.root.children.length-1]
+     // Lettering is one flat sheet. A two-sided draw covers both
+     // orientations without a separate pass for the invisible face.
      label.material=clearView(label.material.clone())
+     label.material.forceSinglePass=true
      label.name=word
     }
    },0,a)
@@ -628,6 +631,7 @@ function signs(){
   m.box(0,1.56,0,1.41,.1,.616,'#b6ac93',.033)
   m.box(0,.985,.224,1.048,.643,.027,'#2a5046',.012)
   m.text('龙井村',0,1.073,.2402,.94,.323,'#fff5d8',null,0,780,'"PingFang SC","Microsoft YaHei"')
+  m.root.children.at(-1).material.forceSinglePass=true
   const gold='#f4c575'
   m.rod([.216,.809,.245],[-.22,.809,.245],.019,gold,6)
   for(const k of [-1,1])m.rod([-.217,.809,.245],[-.119,.809+k*.071,.245],.018,gold,6)
@@ -671,7 +675,7 @@ function signs(){
    const o=item(city,'桥名'+v.id+j,x+j*1.24*ux,z+j*1.24*uz,m=>{
     m.child(stud.clone(),0,0,0,bearing)
     m.text(target,0,0,0,1.027,.651,'#fff1c9',null,[-H,0,PI/5],750,'"PingFang SC","Microsoft YaHei"')
-    Object.assign(m.root.children.at(-1).material,{polygonOffsetFactor:-6/64,polygonOffsetUnits:-48})
+    Object.assign(m.root.children.at(-1).material,{forceSinglePass:true,polygonOffsetFactor:-6/64,polygonOffsetUnits:-48})
    },0,0,false)
    o.userData.heading=[-j*ux,-j*uz]
   }
