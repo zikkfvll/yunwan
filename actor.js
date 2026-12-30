@@ -37,6 +37,52 @@ function trouser(k,mesh){
  const U=new T.Matrix3(),L=new T.Matrix3(),rotation=new T.Matrix4(),blend=new Float64Array(9)
  const lastH=V(),lastK=V(),lastA=V()
  let lastTwist,lastWeight,lastX,lastZ,lastBank
+ // Solve the contact constraint separately from the two-bone blend.
+ // Keep double precision until the final write, including the inner seam.
+ const drape=new Float64Array(A.length)
+ function contact(saddle){
+  for(let j=0;j<drape.length;j+=3){
+   a.fromArray(drape,j)
+   // Tailor the inside seams over the saddle, down tube, stays and
+   // swept crank. A soft constraint presses only the inner cloth panel.
+   if(a.y<.978){
+     const d=a.y,dz=a.z-saddle.z,later=k*(a.x-saddle.x+saddle.bank*d)
+     if(later<.109){
+      // Below the lower stay the .072 clearance dominates all other
+      // supports except the crank. Higher up the crank term vanishes.
+      let r
+      if(d<=.582){
+       r=.072
+       if(d<.535&&abs(dz)<.273)r=max(r,.094*step(.535,.458,d)*step(.273,.195,abs(dz)))
+      }else{
+       const cap=step(.978,.938,d)
+       r=max(.036*cap*step(.95,.85,d),.072*step(.69,.582,d))
+       if(d>.778&&dz<.119)r=max(r,.081*step(.119,-.046,dz)*cap*step(.778,.862,d))
+       if(d<.922&&dz<.091)r=max(r,.057*step(.922,.856,d)*step(.091,-.03,dz))
+      }
+      if(later<r+.015){
+       const amount=max(r-later,0)+.00325*max(0,1-abs(r-later)/.015)**2
+       a.x+=k*amount*saddle.weight
+      }
+     }
+   }
+   drape[j]=a.x
+  }
+ }
+ function finish(centre,pos){
+  for(let j=0;j<drape.length;j+=3){
+   const y=A[j+1]
+   a.fromArray(drape,j)
+   // The two sewn panels share the pelvis centreline. Even the inside
+   // pocket trim stays on its own side when the hip is flexed.
+   if(y>.649){
+     const gap=k*(a.x-centre)
+     if(gap<.0024)a.x+=k*weights[2*j+5]*(.00019+.5*(gap-.00019+sqrt((gap-.00019)**2+.00000023))-gap)
+   }
+
+   pos[j]=a.x;pos[j+1]=a.y;pos[j+2]=a.z
+  }
+ }
  function skin(hip,knee,ankle,twist,saddle){
   // Reuse only exactly equal local poses, never approximate a moving leg.
   const sw=saddle?.weight||0
@@ -77,37 +123,7 @@ function trouser(k,mesh){
     if(y<.143)a.y=max(ankle.y-.011,a.y)
    }
    if(pinned>0)a.lerp(c.set(x,y-.902,z).add(hip),pinned)
-   // Tailor the inside seams over the saddle, down tube, stays and
-   // swept crank. A soft constraint presses only the inner cloth panel.
-   if(sw&&a.y<.978){
-     const d=a.y,dz=a.z-saddle.z,later=k*(a.x-saddle.x+saddle.bank*d)
-     if(later<.109){
-      // Below the lower stay the .072 clearance dominates all other
-      // supports except the crank. Higher up the crank term vanishes.
-      let r
-      if(d<=.582){
-       r=.072
-       if(d<.535&&abs(dz)<.273)r=max(r,.094*step(.535,.458,d)*step(.273,.195,abs(dz)))
-      }else{
-       const cap=step(.978,.938,d)
-       r=max(.036*cap*step(.95,.85,d),.072*step(.69,.582,d))
-       if(d>.778&&dz<.119)r=max(r,.081*step(.119,-.046,dz)*cap*step(.778,.862,d))
-       if(d<.922&&dz<.091)r=max(r,.057*step(.922,.856,d)*step(.091,-.03,dz))
-      }
-      if(later<r+.015){
-       const amount=max(r-later,0)+.00325*max(0,1-abs(r-later)/.015)**2
-       a.x+=k*amount*saddle.weight
-      }
-     }
-   }
-   // The two sewn panels share the pelvis centreline. Even the inside
-   // pocket trim stays on its own side when the hip is flexed.
-   if(y>.649){
-     const gap=k*(a.x-centre)
-     if(gap<.0024)a.x+=k*weights[t+5]*(.00019+.5*(gap-.00019+sqrt((gap-.00019)**2+.00000023))-gap)
-   }
-
-   pos[j]=a.x;pos[j+1]=a.y;pos[j+2]=a.z
+   drape[j]=a.x;drape[j+1]=a.y;drape[j+2]=a.z
    const nx=B[j],ny=B[j+1],nz=B[j+2]
    n.set(mat[0]*nx+mat[3]*ny+mat[6]*nz,
          mat[1]*nx+mat[4]*ny+mat[7]*nz,
@@ -115,6 +131,8 @@ function trouser(k,mesh){
    if(pinned>0)n.lerp(c.fromArray(B,j),pinned).normalize()
    nor[j]=n.x;nor[j+1]=n.y;nor[j+2]=n.z
   }
+  if(sw)contact(saddle)
+  finish(centre,pos)
   coords.needsUpdate=normals.needsUpdate=true
  }
  return skin

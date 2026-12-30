@@ -797,10 +797,12 @@ function streetLight(p){
  uniforms.ycWalkerCount.value=0
  const fire=B.Street?.scenes?.['火光']
  uniforms.ycCoals.value=fire?.visible?min(1.094,max(.9,.76+fire.scale.y*.168)):1
- if(!resolution)grid(2)
- if(beams*scale<.002)return
  const low=O.quality==='low'||O.quality==='auto'&&view.quality===0
  const size=low?192:view.mobile?288:384
+ // Do not switch the backing textures on the first illuminated frame.
+ // On a dry day only the neutral pixel is needed.
+ if(!resolution)grid(beams>=.002?size:2)
+ if(beams*scale<.002)return
  grid(size)
  // Project the asymmetric camera frustum to the ground, then snap its
  // centre to whole samples. The far pavement must not lose moving shadows.

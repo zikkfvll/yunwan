@@ -114,12 +114,36 @@ function textures(){
 // Direct links have no drawing sequence in which to prepare the street.
 // Submit visible materials together, leaving the driver free to link
 // programs in parallel. These proxies do not own scene resources.
+async function primeMirror(){
+ const r=V.renderer
+ if(!r.compileAsync||!Bay.Terrain?.mirrorMaterials)return
+ const target=new THREE.WebGLRenderTarget(1,1,{depthBuffer:false})
+ const pending=[],instances=[],saved=r.getRenderTarget()
+ try{
+  try{
+   r.setRenderTarget(target)
+   Bay.Terrain.mirrorMaterials((mesh,instanced,pass)=>{
+    if(instanced){
+     mesh=new THREE.InstancedMesh(mesh.geometry,mesh.material,1)
+     instances.push(mesh)
+    }
+    pending.push(r.compileAsync(mesh,V.camera,pass))
+   })
+  }finally{r.setRenderTarget(saved)}
+  await Promise.all(pending)
+ }finally{
+  for(const mesh of instances)mesh.dispose()
+  target.dispose()
+ }
+}
 async function primeView(){
  const r=V.renderer
  if(!r.compileAsync||!r.initTexture)return
  const mats=new Map(),proxies=[],depths=new Set()
  const linear=new THREE.WebGLRenderTarget(1,1,{depthBuffer:false})
- const lightPass=Object.create(V.scene)
+ // Compile in short submissions. Preserve the environment and the
+ // actual lights, without walking every street for each material group.
+ const lightPass=Object.create(V.scene),dayPass=Object.create(V.scene)
  lightPass.fog=null
  const defaults=new Map()
  let treeFront=false
@@ -142,8 +166,8 @@ async function primeView(){
  }
  const matrix=new THREE.Matrix4().multiplyMatrices(V.camera.projectionMatrix,V.camera.matrixWorldInverse)
  const clip=new THREE.Frustum().setFromProjectionMatrix(matrix)
- function collect(){
-  const batch=new THREE.Group(),casters=new THREE.Group()
+ async function collect(){
+  const batch=new THREE.Group(),casters=new THREE.Group(),lights=[]
   V.scene.updateMatrixWorld()
   function visit(o,instance=false,prioritise=false){
    const mat=o?.material
@@ -161,6 +185,7 @@ async function primeView(){
    }
   }
   V.scene.traverseVisible(o=>{
+   if(o.isLight)lights.push(o)
    visit(o)
    shadow(casters,o)
    if(M.isFixture(o))shadow(casters,o,true)
@@ -178,12 +203,23 @@ async function primeView(){
    }
   }
   const pending=[]
-  if(batch.children.length)pending.push(r.compileAsync(batch,V.camera,V.scene))
-  if(casters.children.length){
-   const saved=r.getRenderTarget()
-   try{r.setRenderTarget(linear);pending.push(r.compileAsync(casters,V.camera,lightPass))}
-   finally{r.setRenderTarget(saved)}
+  dayPass.children=lightPass.children=lights
+  function* submit(){
+   for(const src of [batch,casters]){
+    const depth=src===casters
+    for(let i=0;i<src.children.length;i+=5){
+     const part=new THREE.Group()
+     part.children=src.children.slice(i,i+5)
+     const saved=r.getRenderTarget()
+     try{
+      if(depth)r.setRenderTarget(linear)
+      pending.push(r.compileAsync(part,V.camera,depth?lightPass:dayPass))
+     }finally{if(depth)r.setRenderTarget(saved)}
+     yield
+    }
+   }
   }
+  await assemble(submit())
   return Promise.all(pending)
  }
  try{
@@ -200,6 +236,10 @@ async function primeView(){
   if(M.loaded.size!==pending){
    V.update(0);await collect()
   }
+  // Populate the real scene's render state with the same light list.
+  // In r160 the first shadow pass reads this state before setupLights.
+  // The empty group contributes no new materials and draws no pixels.
+  r.compile(new THREE.Group(),V.camera,V.scene)
   // Resolve the linked programs in short batches before the first
   // street. Keep diagnostics on, even on a direct phone visit.
   function* bindings(){
@@ -324,6 +364,13 @@ function warmMaterials(){
  function gather(){
   Bay.Grove?.prepare?.()
   V.scene.traverse(o=>{
+   // During the drawing, prepare only static attributes already decoded
+   // locally. No extra model request and no clipping or LOD change.
+   if(!direct&&preparedView&&passes!==1&&!M.metered&&o.isMesh){
+    const map=o.material?.map
+    if(map?.isCanvasTexture&&map.version===1)M.stageTexture(map)
+    M.stageBuffers(o.geometry?.attributes,true,o.geometry?.index)
+   }
    collect(o)
    if(M.isFixture(o)){
     collect(o,true)
@@ -605,6 +652,7 @@ function tick(dt){
   V.draw()
   return
  }
+ S.resumeStage?.()
  S.seconds+=dt;S.frames++
  if(S.opening){
   advance(dt)
@@ -695,6 +743,7 @@ async function main(){
  if(!S.opening){
   await Bay.Terrain.ready
   await assemble(uploadMaps())
+  await primeMirror()
  }
  await Promise.all([district,Bay.Terrain.ready])
  V.cull(true);V.update(0)

@@ -631,15 +631,17 @@ function createValidator(){
   const ex=px-(ax+dx*t),ez=pz-(az+dz*t)
   return ex*ex+ez*ez
  }
- function minEdgeDist(x,z,loops){
-  let best=Infinity
+ function nearShore(x,z,loops,r){
+  const d=r+1e-8,left=x-d,right=x+d,near=z-d,far=z+d
   for(const loop of loops){
    for(let i=0,j=loop.length-1;i<loop.length;j=i++){
-    const d2=segDistSq(x,z,loop[j][0],loop[j][1],loop[i][0],loop[i][1])
-    if(d2<best)best=d2
+    const a=loop[j],b=loop[i]
+    if(a[0]<left&&b[0]<left||a[0]>right&&b[0]>right||
+       a[1]<near&&b[1]<near||a[1]>far&&b[1]>far)continue
+    if(sqrt(segDistSq(x,z,a[0],a[1],b[0],b[1]))<r)return true
    }
   }
-  return sqrt(best)
+  return false
  }
  const landByCity=[[],[],[],[]]
  for(const [c,loops] of plan.land||[])landByCity[c].push(loops)
@@ -656,7 +658,7 @@ function createValidator(){
   const list=walkRows[floor(z)];if(!list)return false
   let ok=false
   for(let i=0;i<list.length;i++){
-   const [ax,az,bx,bz]=list[i]
+   const e=list[i],ax=e[0],az=e[1],bx=e[2],bz=e[3]
    if((az>z)!==(bz>z)&&x<(bx-ax)*(z-az)/(bz-az)+ax)ok=!ok
   }
   return ok
@@ -667,7 +669,7 @@ function createValidator(){
   for(let row=floor(z-r);row<=floor(z+r);row++){
    const list=walkRows[row];if(!list)continue
    for(let i=0;i<list.length;i++){
-    const [ax,az,bx,bz]=list[i]
+    const e=list[i],ax=e[0],az=e[1],bx=e[2],bz=e[3]
     if((ax<x-r&&bx<x-r)||(ax>x+r&&bx>x+r))continue
     if(segDistSq(x,z,ax,az,bx,bz)<r2)return true
    }
@@ -706,8 +708,9 @@ function createValidator(){
    for(let ix=floor((x-r)/8);ix<=floor((x+r)/8);ix++){
     const list=pavBins.get(binKey(ix,iz));if(!list)continue
     for(let i=0;i<list.length;i++){
-     const [ax,az,bx,bz,cx,cz,minx,minz,maxx,maxz]=list[i]
-     if(x+r<minx||x-r>maxx||z+r<minz||z-r>maxz)continue
+     const t=list[i]
+     if(x+r<t[6]||x-r>t[8]||z+r<t[7]||z-r>t[9])continue
+     const ax=t[0],az=t[1],bx=t[2],bz=t[3],cx=t[4],cz=t[5]
      if(inTri(x,z,ax,az,bx,bz,cx,cz))return true
      if(segDistSq(x,z,ax,az,bx,bz)<r2||segDistSq(x,z,bx,bz,cx,cz)<r2||segDistSq(x,z,cx,cz,ax,az)<r2)return true
     }
@@ -828,12 +831,12 @@ function createValidator(){
   for(const loops of parts){
    if(inLoops(x,z,loops)){
     onLand=true
-    if(minEdgeDist(x,z,loops)<r+.18)shoreClear=false
+    if(nearShore(x,z,loops,r+.18))shoreClear=false
     break
    }
   }
   if(!onLand||!shoreClear)return false
-  if(city===1&&x<25&&z<23&&plan.ridge&&(inLoops(x,z,[plan.ridge])||minEdgeDist(x,z,[plan.ridge])<r+.11))return false
+  if(city===1&&x<25&&z<23&&plan.ridge&&(inLoops(x,z,[plan.ridge])||nearShore(x,z,[plan.ridge],r+.11)))return false
   // Skip the two service walks, including the overhang of the full blossom.
   if(Bay.Shuttle?.reserve?.(x,z,r*1.08))return false
   if(nearPaved(x,z,r+.14))return false
@@ -969,10 +972,30 @@ const DRIFTS=[
 ]
 
 // ---------- Drift Layout Generator (adaptive multi-pass sampling for narrow pockets) ----------
-function* generatePlacements(validator){
+// A planting plan records the selected trial per slot in DRIFTS order.
+// '-' leaves a gap. Replay exactly the random draws of rejected trials,
+// then validate every actual plant against the live paths and neighbours.
+// If an accepted position no longer fits, rerun the full layout.
+const trialCodes='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz01'
+const plantingPlan=[
+ 'FDNJDCPntrwXBK-ax','hgW--j--------','--------','--Ar---K-','o-t----P-----',
+ 'CY----b','AMS-------','l-r-------S','-1-lt--j-1--','AGA--BJ--s----',
+ 'GYE--oeAu----','-----------','---------','------------','-----------',
+ '-------','q--k-------','-------------','-----------------','-----------------',
+ 'hLjAKIlx-F----','KjdOIlQQoKaB-r','--------------','---------','DOMLnBEBAHDc-VH',
+ 'HEPMJUCLcBAOP','--------','----------','---------','FAhANqHJtsM-ol-----',
+ 'CxGMCfCJNJQQ----R-','oqvxu1zyn-x1---C-','DBAK--eEx-i---w-y','DBAAAJDBAEA','---------------',
+ '----------------------','-----------------------','BAMJFEALGHCSWHENs','----------------','--------------',
+ '---------------','LyvPFAAAvQ0xl--N----t-','--------------','AAAAAFGCGCKEDFMIBA','AABAAABABCAAAAKFACBAJEBB',
+ 'AAAAAAAADDCBBAAAAACBBB','AAAAAAADAAABBACAG','AACBCBADGIXNCgRADJABX','HJRgql-1y1ZGYO','AD1H--',
+]
+function* generatePlacements(validator,plan=plantingPlan){
  const R=makeRng(20260407),placements=[],pick=arr=>arr[floor(R()*arr.length)]
+ let trials=0
+ yield
  for(let dIdx=0;dIdx<DRIFTS.length;dIdx++){
-  if(dIdx%3===0)yield
+  const choices=plan?.[dIdx]
+  let slot=0
   const [city,name,cx,cz,rx,rz,dyaw,recipe]=DRIFTS[dIdx]
   const pal=PALETTES[city],cd=cos(dyaw),sd=sin(dyaw)
   for(const [species,count,sMin,sMax,ringMode] of recipe){
@@ -980,7 +1003,17 @@ function* generatePlacements(validator){
    for(let k=0;k<count;k++){
     let scale=lerp(sMin,sMax,R()),chosen=null
     // Up to 54 structured + spiral candidates; slightly tighten scale on late attempts for narrow strips
-    for(let attempt=0;attempt<54;attempt++){
+    let first=0
+    if(plan){
+     const code=choices?.[slot++]
+     first=code==='-'?54:trialCodes.indexOf(code)
+     if(first<0)return yield* generatePlacements(createValidator(),null)
+     // Trials 0–6 draw twice, 7–17 draw three times. The remaining
+     // points use a deterministic spiral and consume no random values.
+     for(let j=2*min(first,18)+max(0,min(first,18)-7);j>0;j--)R()
+    }
+    for(let attempt=first;attempt<54;attempt++){
+     if(++trials===32){trials=0;yield}
      const sc=attempt>36?max(sMin*.92,scale*.88):scale
      const r=spec.r*sc,h=spec.h*sc
      let u,v
@@ -997,6 +1030,7 @@ function* generatePlacements(validator){
      }
      const x=+(cx+u*cd-v*sd).toFixed(3),z=+(cz+u*sd+v*cd).toFixed(3)
      if(validator.isSafe(city,x,z,r,h)){chosen={x,z,scale:sc,r};break}
+     if(plan)return yield* generatePlacements(createValidator(),null)
     }
     if(!chosen)continue
     validator.recordPlaced(chosen.x,chosen.z,chosen.r)
@@ -1007,6 +1041,7 @@ function* generatePlacements(validator){
     })
    }
   }
+  if(plan&&slot!==choices?.length)return yield* generatePlacements(createValidator(),null)
  }
  return placements
 }

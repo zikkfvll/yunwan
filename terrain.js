@@ -6,16 +6,39 @@ const {T,make,V,materials:{sheet,bright}}=ModelKit,{plan,Nav,rng,garden,state,se
 const {sin,cos,PI,ceil,floor,max,min,abs,hypot}=Math,half=PI/2,seed=rng(6718);
 // Decode the survey as numerical data. In particular, the alpha channel
 // measures distance to the kerb and must never premultiply the ground RGB.
-const maps=[],pending=[]
-function numericMap(payload){
+const maps=[],pending=[],originals=new Map()
+// The maps are numeric fields, including the kerb distance in alpha.
+// If the native decoder does not support lossless WebP, use the same
+// survey in its original PNG envelope. A file:// entry can load it too.
+async function pngField(key){
+ const field=key==='field',name=field?'garden':'waterAssets'
+ if(!originals.has(name)){
+  const original=Bay[name]
+  const loaded=Bay.load(field?'garden.js':'assets/water/bay.js').then(()=>{
+   const source=Bay[name];Bay[name]=original
+   return source
+  })
+  originals.set(name,loaded)
+ }
+ const maps=await originals.get(name)
+ return maps[key]
+}
+async function bitmap(payload,type){
+ if(typeof createImageBitmap!=='function')return
+ try{
+  const blob=new Blob([Bay.bytes(payload)],{type})
+  return await createImageBitmap(blob,{premultiplyAlpha:'none',colorSpaceConversion:'none',imageOrientation:'none'})
+ }catch{}
+}
+function numericMap(payload,key){
  const texture=new T.Texture()
  maps.push(texture)
  async function read(){
-  if(typeof createImageBitmap==='function'){
-   try{
-    const blob=new Blob([Bay.bytes(payload)],{type:'image/png'})
-    texture.image=await createImageBitmap(blob,{premultiplyAlpha:'none',colorSpaceConversion:'none',imageOrientation:'none'})
-   }catch{}
+  const webp=payload.startsWith('UklGR')
+  texture.image=await bitmap(payload,webp?'image/webp':'image/png')
+  if(!texture.image&&webp){
+   payload=await pngField(key)
+   texture.image=await bitmap(payload,'image/png')
   }
   if(!texture.image)texture.image=await new T.ImageLoader().loadAsync('data:image/png;base64,'+payload)
   texture.needsUpdate=true
@@ -23,7 +46,7 @@ function numericMap(payload){
  pending.push(read())
  return texture
 }
-const clock={value:0},field=numericMap(garden.field)
+const clock={value:0},field=numericMap(garden.field,'field')
 field.flipY=false;field.generateMipmaps=true;field.minFilter=T.LinearMipMapLinearFilter;field.magFilter=T.LinearFilter;
 garden.field='';const mats=new Map()
 const ink=`
@@ -49,7 +72,7 @@ const landmarks={value:new T.Vector2()},detail={value:1}
 const sunHalf={value:new T.Vector3(0,.767,.641)},mirrorSun={value:new T.Vector4(-.515,.756,.411,1)}
 function datumMap(name,tile){
  if(!assets[name])return {value:field}
- const sampler=numericMap(assets[name])
+ const sampler=numericMap(assets[name],name)
  sampler.flipY=false
  if(tile)sampler.wrapS=sampler.wrapT=T.RepeatWrapping
  sampler.magFilter=T.LinearFilter;sampler.minFilter=T.LinearMipmapLinearFilter
@@ -743,6 +766,14 @@ function reflectedGeometry(e,g){
  for(const prop of ['position','normal','bayTint','occlusion','finish'])geom.setAttribute(prop,g.attributes[prop])
  geom.setIndex(new T.BufferAttribute(indices,1))
  geom.boundingSphere=g.boundingSphere;geom.name=g.name
+ // Sometimes just a few leaves at the waterline enter the mirror
+ // before the full tree appears in the street. Expand precisely those
+ // indexed samples instead of uploading an entire off-camera crown.
+ if(e.canopy&&indices.length<=1500&&g.attributes.position.count>=30000){
+  const slip=geom.toNonIndexed()
+  slip.boundingSphere=g.boundingSphere;slip.name=g.name
+  return slip
+ }
  return geom
 }
 // One compact instance buffer per Blender mesh. The source matrices stay fixed;
@@ -1034,5 +1065,5 @@ function* assemble(group){
  for(const b of deckData){waterObjects.push(bridge(b));yield}
  group.add(...waterObjects);margins(group);attachLeaf(group)
 }
-Bay.Terrain={create,assemble,mirrorMaterials,tracks,clock,deckData,field,maps,ready:Promise.all(pending),update,leaf,lanterns}
+Bay.Terrain={create,assemble,mirrorMaterials,tracks,clock,deckData,field,maps,ready:Promise.all(pending).finally(()=>originals.clear()),update,leaf,lanterns}
 })()

@@ -48,7 +48,7 @@ function* populate(body){
  addTree(2,'bike',116.5,-8.25,1.51,0)
  yield
  yield* Bay.Terrain.assemble(town);yield
- yield* Bay.Street.assemble(town)
+ yield* Bay.Street.assemble(town);yield
  Bay.Life?.init(town);yield
  Bay.Currents?.init(town);yield
  Bay.Dot?.init()
@@ -61,7 +61,8 @@ function* populate(body){
  Bay.Climate?.init(view);yield
  Bay.WestGarden?.init(view)
  yield
- Bay.Longjing?.init(view);Bay.Scenery?.prepare();yield
+ if(Bay.Longjing)yield* Bay.Longjing.assemble(view)
+ Bay.Scenery?.prepare();yield
  if(Bay.Peaks)yield* Bay.Peaks.assemble(view)
  yield
  Bay.Outing?.init()
@@ -72,8 +73,10 @@ function* populate(body){
  if(Bay.Grove?.arrive)yield* Bay.Grove.arrive(view)
  else Bay.Grove?.init(view,Bay.HillTrees)
  Bay.TeaHamlet?.init(view);yield
- Bay.Hutong?.init(view);Bay.BambooDetail?.init(view)
- Bay.Patina?.init(view);Bay.Shuttle?.init(view);yield
+ Bay.Hutong?.init(view);yield
+ Bay.BambooDetail?.init(view);Bay.Patina?.init(view);yield
+ if(Bay.Shuttle)yield* Bay.Shuttle.assemble(view)
+ yield
  Bay.Chimes?.init(view);Bay.PausePoints?.init(view)
  if(Bay.Traffic){
   yield* Bay.Traffic.assemble(view)
@@ -86,6 +89,11 @@ function* populate(body){
  yield* Bay.Understory.assemble(view)
  Bay.Lotus?.init(view);yield
  Bay.Kite?.init(view)
+ // Set up the street before the first house needs its shadow pass.
+ if(S.opening&&S.progress<.255&&!O.reduced){
+  yield
+  M.installDrawGroups(view)
+ }
 }
 function init(body){
  for(const _ of populate(body)){}
@@ -287,10 +295,18 @@ function finish(){
  for(const e of buildings.values())M.raise(e,1)
  S.opening=false;stages.length=0;relight();Bay.Dot?.clear();S.started=true;Bay.UI?.ready();Bay.save()
 }
+let residentsReady=false
 function update(dt){
  if(S.opening){
    Bay.Dot?.prepareOpening(S.progress)
-   if(S.progress<.255&&!O.reduced)return
+   if(S.progress<.255&&!O.reduced){
+    // Fit the initial poses while the rider and the street are still
+    // behind the blueprint. No walk, flight or crossing time advances.
+    if(!residentsReady&&S.progress>.048){
+     residentsReady=true;Bay.Life?.update(0,player)
+    }
+    return
+   }
    if(S.seconds-partialTime>.114){partialTime=S.seconds;relight()}
  }else{
    if(!S.locked){Bay.UI?.advanceLens?.(dt);follow(player,dt)}

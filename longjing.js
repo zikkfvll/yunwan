@@ -10,19 +10,20 @@ const encoded='H4sIAAAAAAACEzxZeVhN3/eORCGRkESDECFJ5rp7CSXDJ2SMypQGJUNIaNA8aJ5Hz
 let terrain,paving,view,root,ground,road,detail,vegetation,leaves
 const min=Math.min,max=Math.max,abs=Math.abs,floor=Math.floor
 const bins=new Array(28*35)
-function surface(name,p,ix,uv,color){
+function* surface(name,p,ix,uv,color){
  const g=new T.BufferGeometry()
  g.setAttribute('position',new T.BufferAttribute(p,3))
  g.setIndex(new T.BufferAttribute(ix,1))
  g.setAttribute('ljSurface',new T.BufferAttribute(uv,2))
  if(color)g.setAttribute('color',new T.BufferAttribute(color,3,true))
- g.computeVertexNormals();g.computeBoundingBox();g.computeBoundingSphere()
+ g.computeVertexNormals();yield
+ g.computeBoundingBox();g.computeBoundingSphere()
  g.name=name;return g
 }
 function cell(x,z){return floor((x+30)*.5)+28*floor((z+45)*.5)}
-function index(g){
+function index(g,start=0,end=g.index.array.length){
  const src=g.attributes.position.array,ix=g.index.array
- for(let j=0;j<ix.length;j+=3){
+ for(let j=start;j<end;j+=3){
   const a=3*ix[j],b=3*ix[j+1],c=3*ix[j+2]
   const xl=min(src[a],src[b],src[c]),xh=max(src[a],src[b],src[c])
   const zl=min(src[a+2],src[b+2],src[c+2]),zh=max(src[a+2],src[b+2],src[c+2])
@@ -33,9 +34,20 @@ function index(g){
   for(let r=lo;r<=hi;r+=28)for(let k=r;k<=r+(hi-lo)%28;k++)(bins[k]??=[]).push(tri)
  }
 }
-function prepare(){
- if(terrain)return
- const data=window.fflate.gunzipSync(B.bytes(encoded))
+// Start native inflation while the streets are being assembled. Keep
+// the local inflater available to synchronous callers and older devices.
+let raw
+async function inflate(){
+ try{
+  const stream=new Blob([B.bytes(encoded)]).stream().pipeThrough(new DecompressionStream('gzip'))
+  const bytes=new Uint8Array(await new Response(stream).arrayBuffer())
+  if(!terrain)raw=bytes
+ }catch{}
+}
+const ready=window.DecompressionStream?inflate():null
+function* survey(){
+ const data=raw||window.fflate.gunzipSync(B.bytes(encoded))
+ raw=null;yield
  let at=data.byteOffset
  const take=(kind,len)=>{const a=new kind(data.buffer,at,len);at+=a.byteLength;return a}
  const [n,nf,nr]=take(Uint32Array,4)
@@ -51,7 +63,9 @@ function prepare(){
   color[j*3]=lookup[rgba[j]];color[j*3+1]=lookup[rgba[n+j]];color[j*3+2]=lookup[rgba[2*n+j]]
   uv[j*2]=rgba[3*n+j]/255
  }
- terrain=surface('龙井 · 山脊与茶坡',p,ix,uv,color)
+ yield
+ const soil=yield* surface('龙井 · 山脊与茶坡',p,ix,uv,color)
+ yield
  const v=new Float32Array(nr*2),f=new Uint16Array((loop.length-1)*12)
  let d=0
  for(let j=0;j<loop.length;j++){
@@ -62,8 +76,22 @@ function prepare(){
    f[t]=a;f[t+1]=a+1;f[t+2]=f[t+3]=a+3;f[t+4]=a+1;f[t+5]=a+4
   }
  }
- paving=surface('龙井 · 过岭山路',lane,f,v)
- index(paving);index(terrain)
+ const path=yield* surface('龙井 · 过岭山路',lane,f,v)
+ // Preserve road priority and triangle order at every shared verge.
+ index(path);yield
+ for(let i=0;i<ix.length;i+=12288){
+  index(soil,i,min(ix.length,i+12288));yield
+ }
+ paving=path;terrain=soil
+}
+// A height query can finish this same iterator synchronously without
+// observing partial bins or inserting any triangle a second time.
+const job=survey()
+function prepare(){while(!job.next().done){}}
+function* assemble(v){
+ if(!terrain&&ready&&!raw)yield ready
+ while(!job.next().done)yield
+ return init(v)
 }
 function height(x,z){
  if(x< -30||x>22||z< -45||z>21||!Number.isFinite(x+z))return 0
@@ -414,6 +442,6 @@ function update(dt,player){
  root.visible=show
 }
 B.Scenery?.terrain(cell,index,height)
-B.Longjing={init,update,reaches,fit,height,contact,trail,width:3.3,loop,summitIndex,descent,get safety(){return detail},get root(){return root},get ground(){return ground},get road(){return road}}
+B.Longjing={init,assemble,update,reaches,fit,height,contact,trail,width:3.3,loop,summitIndex,descent,get safety(){return detail},get root(){return root},get ground(){return ground},get road(){return road}}
 })()
 

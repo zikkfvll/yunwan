@@ -476,7 +476,8 @@ function service(tr,p){
  }
  if(hearing){Bay.Audio?.vehicle?.('yun-shuttle',null);hearing=false}
 }
-function init(v){
+function init(v){for(const _ of assemble(v)){}}
+function* assemble(v){
  if(view||!v?.town)return
  view=v
  Bay.Climate?.accent?.(coach,'train')
@@ -485,9 +486,12 @@ function init(v){
  const tr=route()
  world=new T.Group();world.name='湘潭开往杭州的列车'
  const fixed=tr.fixed=new T.Group();fixed.name='云湾 · 滨水铁路'
- fixed.add(terminal(true),viaduct(tr),terminal(false));world.add(fixed)
+ fixed.add(terminal(true));yield
+ fixed.add(viaduct(tr));yield
+ fixed.add(terminal(false));world.add(fixed);yield
  for(let i=0;i<3;i++){
   const car=carriage(i)
+  yield
   world.add(car);tr.cars.push(car)
   if(i===0)continue
   const joint=bellows()
@@ -508,5 +512,5 @@ function update(dt=0,p=Bay.player||view?.mid){
  bulbs.emissive.setRGB(1,.486,.146).multiplyScalar(.031+.975*(Bay.Climate?.lamps||0))
  service(trains[0],p)
 }
-Bay.Shuttle={init,update,trains,reserve}
+Bay.Shuttle={init,assemble,update,trains,reserve}
 })()

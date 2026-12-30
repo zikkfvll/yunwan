@@ -84,6 +84,7 @@ function resources(asset,b){
  load(key,b).then(x=>{
   if(!x)return
   frame.fromArray(x.frame);matte.value=x.map;present.value=1
+  B.Models?.stageTexture?.(x.map)
  })
  return {
   yfGrain:grain,yfMatte:matte,yfFrame:{value:frame},yfPresent:present,yfDistant:{value:key===far?1:0},
