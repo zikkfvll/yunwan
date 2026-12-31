@@ -802,8 +802,46 @@ function streetLight(p){
  // Do not switch the backing textures on the first illuminated frame.
  // On a dry day only the neutral pixel is needed.
  if(!resolution)grid(beams>=.002?size:2)
- if(beams*scale<.002)return
+ if(beams*scale<.002){
+  if(!firstShade&&beams>=.002&&S.opening&&S.progress>.56&&S.progress<.877&&resolution===size&&window.requestIdleCallback){
+   firstShade=1
+   requestIdleCallback(prepareShade)
+  }
+  return
+ }
+ firstShade=2
  grid(size)
+ lightTile(p,box,beams,wet,width,scale,reveal,false)
+}
+// A handset can otherwise encounter the full traffic, lamp and window
+// projection code together on the first lit frame. Try a small receiver
+// grid once while the ink is drying. Nothing is shown or uploaded here.
+let firstShade=0,shadeAttempts=0
+function prepareShade(slot){
+ if(firstShade!==1||!S.opening||S.paused||document.hidden||S.progress>=.89||S.failed||resolution<192||!B.player)return
+ if(slot.timeRemaining()<7||navigator.scheduling?.isInputPending?.()){
+  if(++shadeAttempts<8)requestIdleCallback(prepareShade)
+  return
+ }
+ const wet=uniforms.ycRain.value,beams=max(uniforms.ycSky.value.y,.322*wet.x)
+ if(beams<.002)return
+ const pixels=resolution,box=streetBox.value,gridStep=stepX,a=originX,b=originZ
+ try{
+  resolution=144
+  streetBox.value=new T.Vector4()
+  lightTile(B.player,streetBox.value,beams,wet,max(view.w,view.h),0,0,true)
+ }finally{
+  // The real solve always starts from an empty map. No past positions
+  // are kept as input to the next step or shared with the renderer.
+  for(let i=0;i<lightCount;i++)activeLights[i].n=0
+  if(used)cover.fill(0)
+  luxels.fill(0,0,4*resolution*resolution)
+  bodyCount=lightCount=count=used=0;capture=null
+  resolution=pixels;streetBox.value=box;stepX=gridStep;originX=a;originZ=b
+ }
+}
+function lightTile(p,box,beams,wet,width,scale,reveal,trial){
+ const size=resolution
  // Project the asymmetric camera frustum to the ground, then snap its
  // centre to whole samples. The far pavement must not lose moving shadows.
  const eye=view.eye?.y||.559193
@@ -825,7 +863,7 @@ function streetLight(p){
   const base=kind==='rider'&&!p.jump?p.altitude||0:0
   submit(x,z,kind==='rider'?max(1.05,p.cycle?2.2:0):max(.66,rad*2),height,base,null,rig,kind)
   if(y<2.24)obstruction(x,z,rad*.88,y,height,root)
-  if(y<.54&&height>1.1&&uniforms.ycWalkerCount.value<walkers.length){
+  if(!trial&&y<.54&&height>1.1&&uniforms.ycWalkerCount.value<walkers.length){
    // A small rounded proxy for vertical receivers. The street still uses
    // the full limb and bicycle outline for each actual light.
    walkers[uniforms.ycWalkerCount.value++].set(x,z,rad,y+height)
@@ -846,16 +884,18 @@ function streetLight(p){
  for(const c of B.Traffic?.cars||[])if(c.root.visible){
   if(max(abs(c.x-x),abs(c.z-z))>span*.5+12)continue
   const i=uniforms.ycVehicleCount.value
-  if(i<carPose.length){
+  if(!trial&&i<carPose.length){
    carPose[i].set(c.x,c.z,c.u,c.v)
    carSize[i].set(c.w,c.L,c.h,c.kind==='cab'?.965:.209)
    uniforms.ycVehicleCount.value++
   }
   submit(c.x,c.z,c.L+.31,c.h,0,c)
   motor(c,beams,wet.y)
+  if(trial)continue
   if(wet.y>.003&&width<78)roadImages(c,beams*reveal*(1-smooth(49,78,width)))
   if(width<77)littleLights(c,beams*reveal*(1-smooth(48,77,width)))
  }
+ if(trial){projectShades();return}
  if(markerScale.value)markerTex.value.needsUpdate=true
  pedalLight(p)
  projectShades()

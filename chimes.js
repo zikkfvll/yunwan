@@ -22,7 +22,34 @@ function underside(g){
  const mesh=new T.Mesh(g,sheet)
  mesh.updateMatrixWorld()
  const ray=new T.Raycaster(V(x,3.81,z),V(0,1,0),0,1.61)
- const y=ray.intersectObject(mesh,false)[0]?.point.y
+ // For the fitted, double-sided house pages the hanger is inside both
+ // bounds. Use the same local upward ray and intersectTriangle as Three.
+ const p=g.attributes.position,ix=g.index,attr=T.BufferAttribute.prototype
+ const {origin}=ray.ray
+ let y
+ if(g.constructor===T.BufferGeometry&&sheet.side===T.DoubleSide&&!g.morphAttributes.position&&
+    p?.constructor===T.BufferAttribute&&p.itemSize===3&&!p.normalized&&p.array instanceof Float32Array&&
+    p.getX===attr.getX&&p.getY===attr.getY&&p.getZ===attr.getZ&&
+    ix?.constructor===T.BufferAttribute&&ix.itemSize===1&&!ix.normalized&&ix.getX===attr.getX&&
+    (ix.array instanceof Uint16Array||ix.array instanceof Uint32Array)&&
+    p.usage===T.StaticDrawUsage&&ix.usage===T.StaticDrawUsage&&
+    g.boundingSphere?.containsPoint(origin)&&g.boundingBox?.containsPoint(origin)&&
+    g.drawRange.start===0&&g.drawRange.count>=ix.count&&ix.count===ix.array.length&&
+    ix.count%3===0&&p.count*3===p.array.length){
+  const pos=p.array,ids=ix.array,a=V(),b=V(),c=V(),hit=V()
+  // Only reject faces strictly to one side, retaining shared edges.
+  const pad=1e-5,x0=x-pad,x1=x+pad,z0=z-pad,z1=z+pad
+  let best=Infinity
+  for(let i=0;i<ids.length;i+=3){
+   const u=3*ids[i],v=3*ids[i+1],w=3*ids[i+2]
+   if(pos[u]<x0&&pos[v]<x0&&pos[w]<x0||pos[u]>x1&&pos[v]>x1&&pos[w]>x1)continue
+   if(pos[u+2]<z0&&pos[v+2]<z0&&pos[w+2]<z0||pos[u+2]>z1&&pos[v+2]>z1&&pos[w+2]>z1)continue
+   a.fromArray(pos,u);b.fromArray(pos,v);c.fromArray(pos,w)
+   if(!ray.ray.intersectTriangle(a,b,c,false,hit))continue
+   const d=origin.distanceTo(hit)
+   if(d>=ray.near&&d<=ray.far&&d<best){best=d;y=hit.y}
+  }
+ }else y=ray.intersectObject(mesh,false)[0]?.point.y
  roofs.set(g,y);return y
 }
 function bamboo(length,index){

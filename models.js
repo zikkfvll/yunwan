@@ -724,7 +724,7 @@ function ahead(trip){
 // Three caches static buffers by attribute identity. Transfer already loaded
 // data in idle slices. A reserved street takes precedence over distant views.
 const uploads=[],pictures=[],distant=[],staged=new WeakSet()
-let staging,indexStage,scheduled=false,lastStage=-1
+let staging,indexStage,indexLink,indexFirst,indexLimit,scheduled=false,lastStage=-1
 function reserve(source,background,kind){
  if(!source)return
  const ref=source.data||source
@@ -802,10 +802,24 @@ function runStage(room){
    g.setAttribute('position',new T.BufferAttribute(new Float32Array(3),3))
    const mat=new T.MeshBasicMaterial({colorWrite:false,depthWrite:false,depthTest:false})
    indexStage=new T.Mesh(g,mat);indexStage.frustumCulled=false
+   // The first index has its own tiny program. Let it link before
+   // binding an element array, without delaying the visible renderer.
+   if(state.opening&&state.progress<.7&&r.compile&&r.extensions.has('KHR_parallel_shader_compile')){
+    r.compile(indexStage,view.camera)
+    indexLink=r.properties.get(mat).currentProgram
+    indexFirst=state.frames+3;indexLimit=indexFirst+4
+    scheduleStage();return
+   }
   }else if(!indexed&&!staging){
    const g=new T.BufferGeometry(),mat=new T.MeshBasicMaterial({visible:false})
    g.boundingSphere=new T.Sphere()
    staging=new T.Mesh(g,mat);staging.frustumCulled=false
+  }
+  if(indexed&&indexLink){
+   if(state.opening&&state.frames<indexLimit&&(state.frames<indexFirst||indexLink.isReady&&!indexLink.isReady())){
+    scheduleStage();return
+   }
+   indexLink=null
   }
   const mesh=indexed?indexStage:staging,g=mesh.geometry
   const auto=r.autoClear,reset=r.info.autoReset,dirty=r.shadowMap.needsUpdate

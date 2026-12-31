@@ -432,6 +432,7 @@ function warmMaterials(){
   }while(performance.now()<end&&!navigator.scheduling?.isInputPending?.())
   return false
  }
+ let previousTris=0,reviewAfter=0
  const pendingTextures=direct?[]:textures()
  function next(slice){
   if(S.failed||events.signal.aborted){finish();return}
@@ -444,6 +445,13 @@ function warmMaterials(){
   const blocked=moving&&(!direct||!asyncLink||slice.timeRemaining()<4)
   if(S.paused||S.busy||Bay.UI?.changingView||!S.opening&&(performance.now()<resume||blocked||Bay.player?.jump)){
    setTimeout(again,S.paused?720:65);return
+  }
+  // Large new groups cause the driver to allocate and link on first
+  // display. Don't query a background program while those draws queue.
+  if(S.opening&&!S.waiting&&S.progress<.74){
+   if(V.tris-previousTris>24000&&S.frames>=reviewAfter)reviewAfter=S.frames+3
+   previousTris=V.tris
+   if(S.frames<reviewAfter){requestAnimationFrame(again);return}
   }
   if((!slice.didTimeout&&slice.timeRemaining()<3)||navigator.scheduling?.isInputPending?.()){setTimeout(again,14);return}
   try{
@@ -718,6 +726,36 @@ function beginPaper(){
   last=performance.now();requestAnimationFrame(frame)
  }catch(e){fail(e)}
 }
+// Leave all buffers intact when the page enters the back/forward cache.
+// Only a trusted, non-persisted pagehide discards this document.
+// On a real reload, release the large CPU copies of our meshes and light
+// fields now instead of keeping several towns until the next major GC.
+function releaseStreet(event){
+ if(!event.isTrusted||event.persisted||typeof ArrayBuffer.prototype.transfer!=='function')return
+ function free(a){
+  if(!(a?.buffer instanceof ArrayBuffer)||a.buffer.byteLength<8192)return
+  // Shared attributes become empty on the first pass. A non-detachable
+  // store (for example WebAssembly memory) stays with its owner.
+  try{a.buffer.transfer(0)}catch{}
+ }
+ function geometry(g){
+  if(!g)return
+  free(g.index?.array)
+  for(const key in g.attributes){
+   const a=g.attributes[key]
+   free((a.data||a).array)
+  }
+ }
+ if(M?.loaded)for(const page of M.loaded.values()){
+  geometry(page.geometry)
+  if(page.plants)for(const crown of page.plants.values()){
+   free(crown.positions);free(crown.normals)
+  }
+ }
+ for(const u of Object.values(Bay.Climate?.uniforms||{}))if(u.value?.isTexture)free(u.value.image?.data)
+ for(const t of Bay.Terrain?.maps||[])free(t.image?.data)
+ V?.scene?.traverse(o=>geometry(o.geometry))
+}
 async function main(){
  if(S.failed)return
  if(!O.reduced)endInput=watchOpening()
@@ -753,6 +791,7 @@ async function main(){
   Bay.Motion?.cancel();V.remember()
  }
  addEventListener('blur',cancel);addEventListener('pagehide',cancel)
+ addEventListener('pagehide',releaseStreet)
  // A history restore resumes the current document. Ignore time spent frozen.
  addEventListener('pageshow',e=>{if(e.persisted)last=performance.now()})
  document.addEventListener('visibilitychange',()=>{last=performance.now();if(document.hidden)cancel();Bay.Audio?.visibility()})
