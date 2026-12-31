@@ -14,6 +14,11 @@ const own=(table,key)=>Object.hasOwn(table,key)
 const no=i=>String(i).padStart(2,'0'),idCity=s=>P.stops[s].city
 const where=id=>towns[idCity((works[id]||letters[id]).stop)]
 const art=id=>`assets/plates/${id}.webp`
+// Drop the preview as soon as the opaque WebP takes over. This also
+// avoids painting the antialiased boundary of a rounded cover twice.
+booklet.addEventListener('load',({target})=>{
+ if(target.matches?.('img[src^="assets/plates/"]'))target.classList.add('plate-ready')
+},true)
 const ink=(id,cls='')=>`<img class="imprint ${cls}" alt="" src="assets/stamps/${id}.svg">`
 const link=({label,url})=>`<a class="out-link" href="${url}" target="_blank" rel="noopener noreferrer">${label}${svg('out')}</a>`
 const text=p=>p.map(v=>`<p>${v}</p>`).join('')
