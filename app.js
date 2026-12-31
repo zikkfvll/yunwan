@@ -184,9 +184,18 @@ async function primeView(){
     if(!o.isInstancedMesh&&!o.morphTargetInfluences&&(mat===Bay.Cast.cloth||M.isFixture(o)))visit(o,true)
    }
   }
-  V.scene.traverseVisible(o=>{
-   if(o.isLight)lights.push(o)
-   visit(o)
+  V.scene.traverseVisible(o=>{if(o.isLight)lights.push(o)})
+  // The direct path can see moving traffic, river craft, street
+  // fixtures and new material variants before the first idle pass.
+  // Link against their actual geometry without attaching distant pages.
+  const water=Bay.Aviary?.waterShadow,dove=water?.material
+  V.scene.traverse(o=>{
+   if(!o.isMesh&&!o.isLine&&!o.isPoints)return
+   // The nine water and post receivers share one shader. Keep any
+   // visible ones. The sunlight pass below primes one hidden receiver
+   // when needed, and skips the entire family after dark.
+   if(!o.visible&&dove&&o.material?.vertexShader===dove.vertexShader&&o.material.fragmentShader===dove.fragmentShader)return
+   visit(o,false,true)
    shadow(casters,o)
    if(M.isFixture(o))shadow(casters,o,true)
   })
@@ -196,7 +205,17 @@ async function primeView(){
   visit(Bay.Climate?.prepareCycle?.(),false,true)
   // A dove can cross the waterfront before the idle queue reaches it.
   // The water and post use one program, even on a direct street arrival.
-  if(V.sun.intensity>0)visit(Bay.Aviary?.waterShadow,false,true)
+  if(V.sun.intensity>0){
+   visit(water,false,true)
+   // Prepare just the bird receiver. Keep the far crowd on its own
+   // schedule so its geometry is sampled at the same point in the walk.
+   visit(Bay.Life?.prepareBird?.(),false,true)
+  }
+  // The lens can expose the tea slope while the bicycle is unfolding.
+  // Take an already prepared worker parcel only. Never wait for it.
+  const field=Bay.TeaFields
+  if(field?.root&&!field.ready&&Bay.Scenery?.stats?.tea==='ready')field.prepare()
+  if(field?.ready&&!field.root.visible)field.root.traverse(o=>visit(o,false,true))
   // A tree may enter either pass alone or as part of a grove. Prepare
   // its foreground cutaway too, before the rider takes the first step.
   for(const e of V.plantings)if(e.root.visible&&e.page?.visible){
@@ -205,6 +224,17 @@ async function primeView(){
    if(!treeFront&&e.canopy){
     treeFront=true;M.previewFront(e.page,true,o=>visit(o,false,true))
    }
+  }
+  // The first crowns can arrive over a slow link after the initial
+  // view. Prepare the same foliage, cutout and shadow programs using
+  // the real material factory. No vertices, draw or extra request.
+  if(!treeFront&&V.plantings.some(e=>e.canopy&&e.need)){
+   const page=M.make({key:'',geometry:new THREE.BufferGeometry(),signs:[]},1)
+   const body=page.children[0]
+   visit(body,false,true);visit(body,true,true)
+   shadow(casters,body);shadow(casters,body,true)
+   M.previewFront(page,true,o=>visit(o,false,true))
+   treeFront=true
   }
   const pending=[]
   dayPass.children=lightPass.children=lights
@@ -230,7 +260,20 @@ async function primeView(){
   const loaded=M.loaded.size,first=collect()
   // Incoming geometry may need a second material variant. Submit it
   // while the driver is still compiling the original set.
-  await new Promise(resolve=>setTimeout(resolve,24))
+  const spacing=new Promise(resolve=>setTimeout(resolve,24))
+  // Give nearby geometry up to 41 ms beyond the existing 24 ms while
+  // the driver links the first batch. Late arrivals use normal streaming.
+  if(!M.metered){
+   // Only join requests already made by the lens. No new downloads and
+   // no queue reordering, even if several trees share the same mesh.
+   const incoming=new Set()
+   for(const e of M.instances)if(e.need&&!e.page&&!M.failed.has(e.need))incoming.add(e.need)
+   if(incoming.size){
+    const ready=Promise.allSettled(Array.from(incoming,id=>M.fetchBlock(id)))
+    await Promise.race([ready,new Promise(resolve=>setTimeout(resolve,65))])
+   }
+  }
+  await spacing
   // Newly attached facades can uncover the stall steam, tree silhouettes
   // and the Xiangtan window. Reconcile those dependencies without taking
   // a simulation step, before the second batch chooses visible materials.
@@ -472,9 +515,10 @@ function warmMaterials(){
     do{link(queue.shift())}
     while(queue.length&&warmingUp.length<5&&performance.now()<end)
    }else if(warmingUp.length){
-    // A diagnostic read for a linked program can still synchronise
-    // unrelated pending links on Metal. Bound this queue to one program.
-    reflect()
+    // On Metal, reading one linked program can also wait on the
+    // other submissions. Poll the whole batch before reading one set
+    // of attributes. Opening submits one program at a time.
+    if(!direct||warmingUp.every(p=>p.isReady()))reflect()
    }else if(queue.length&&(!S.opening||!preparingTea||Bay.TeaFields.pending||queue[0].order<3||alternate)){
     link(queue.shift());alternate=false
    }else if(preparingTea&&S.opening&&!Bay.TeaFields.pending){
@@ -779,9 +823,27 @@ async function main(){
  const district=M.fetchBlock(focus.id,true)
  // Record a failed fetch immediately even while the first terrain is being made.
  district.catch(()=>{})
+ // For direct visits, use the second loading slot for a large adjacent
+ // facade that the initial cull needs at full detail. Queue the main
+ // block first and leave metered connections and Dot's opening alone.
+ if(!S.opening&&!M.metered&&innerWidth>=innerHeight*.16&&innerWidth<=innerHeight*6){
+  const large=new Set(['H3','H5','B4','X7'])
+  for(const b of plan.blocks){
+   if(b===focus||b.city!==S.town||!b.far||!large.has(b.id))continue
+   const gap=Math.hypot(b.x-player.x,b.z-player.z)-Math.hypot(b.d,b.w)*.5
+   if(gap<=23)M.fetchBlock(b.id,true).catch(()=>{})
+  }
+ }
  S.frames=0
  await assemble(V.populate(player))
  Bay.Life?.welcomeSpace?.(player);V.bootstrap(S.town,S.opening)
+ // The school also has a large distant silhouette. When the lens
+ // has already requested it for the first sun pass, move that same
+ // request to the front. Never request both detail levels here.
+ if(!S.opening&&!M.metered){
+  const school=V.buildings.get('H3')
+  if(school?.need==='H3-d')M.fetchBlock(school.need,true).catch(()=>{})
+ }
  if(S.opening)document.body.classList.add('opening')
  else {document.body.classList.remove('opening');endInput?.()}
  Bay.Motion?.listen();Bay.UI?.init()
@@ -798,13 +860,18 @@ async function main(){
  if(!S.opening){
   await Bay.Terrain.ready
   await assemble(uploadMaps())
-  await primeMirror()
  }
  await Promise.all([district,Bay.Terrain.ready])
  V.cull(true);V.update(0)
  if(!S.opening){
   if(window.scheduler?.yield)await scheduler.yield()
-  await primeView()
+  await Promise.all([primeMirror(),primeView()])
+  // Leave the initial render at a paint boundary. Otherwise the
+  // compositor can deliver two zero-time steps straight after upload.
+  if(!document.hidden)await new Promise(resolve=>{
+   const limit=setTimeout(()=>{cancelAnimationFrame(next);resolve()},34)
+   const next=requestAnimationFrame(()=>{clearTimeout(limit);resolve()})
+  })
  }
  V.draw();S.started=true
  const pendingGesture=S.waiting

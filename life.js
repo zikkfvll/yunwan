@@ -1716,11 +1716,16 @@ function prepareCrowd(){
  const next=crowdJob.next()
  if(!next.done)return false
  distantPeople=next.value;crowdJob=null
- // A flying bird will share this receiver program. Neither plane is
- // visible until it actually crosses the street or the water.
- const first=birds[0]
- if(first&&!first.projection)first.projection=birdProjection(first)
+ prepareBird()
  return true
+}
+function prepareBird(){
+ // All sparrows share the program. Keep both receivers hidden until
+ // the first bird actually crosses the street or the water.
+ const first=birds[0]
+ if(!first)return
+ if(!first.projection)first.projection=birdProjection(first)
+ return first.projection.ground
 }
 function peopleScale(){
  const view=Bay.View
@@ -1786,6 +1791,6 @@ function update(dt,p){
  for(const b of birds)animateBird(b,p,dt)
  peopleScale()
 }
-Bay.Life={init,update,prepareCrowd,reserve,clearTrip,blocked,welcomeSpace,nearest,pose,afterPose,release,start,ready,hint,anchor,react,
+Bay.Life={init,update,prepareCrowd,prepareBird,reserve,clearTrip,blocked,welcomeSpace,nearest,pose,afterPose,release,start,ready,hint,anchor,react,
  landmarks,locals,visitors,birds,seats,get crowdActive(){return !!distantPeople?.active}}
 })()
