@@ -846,6 +846,13 @@ function updateModel(entry,name,priority){
  fetchBlock(name,priority).then(asset=>{
   if(entry.need!==name)return;
   const copy=pageFor(entry,name,asset)
+  // A large facade can enter the water reflection a few frames before
+  // its first street draw. Stage the shared vertex buffers in idle time.
+  // The mirror has a separate, shorter index. Do not upload the street
+  // index until the street itself needs it.
+  if(entry.building?.far&&name===entry.kind&&asset.vertices>200000&&Bay.state?.started&&!metered){
+   stageBuffers(copy.children[0].geometry.attributes)
+  }
   const sameCrown=!!entry.page&&!!entry.canopy
   if(entry.page)entry.root.remove(entry.page);
   entry.page=copy;entry.root.add(copy);entry.active=name;copy.userData.rise(entry.rise)

@@ -194,6 +194,9 @@ async function primeView(){
   // runs. Link their two programs in parallel with the first street.
   Bay.player?.vehicle?.root?.traverse(o=>visit(o,false,true))
   visit(Bay.Climate?.prepareCycle?.(),false,true)
+  // A dove can cross the waterfront before the idle queue reaches it.
+  // The water and post use one program, even on a direct street arrival.
+  if(V.sun.intensity>0)visit(Bay.Aviary?.waterShadow,false,true)
   // A tree may enter either pass alone or as part of a grove. Prepare
   // its foreground cutaway too, before the rider takes the first step.
   for(const e of V.plantings)if(e.root.visible&&e.page?.visible){
@@ -630,16 +633,27 @@ function finish(){
  warmHillside()
  if(wasWaiting){warmStreets();secondLook?.();secondLook=null}
 }
-// The same gesture clock drives the early paper and the finished street.
-// On an unusually slow connection, settle gently at the completed blueprint
-// instead of jumping over the first model or replaying the opening.
+// Keep the same gesture clock on paper and in the finished street. On a
+// slower link, spread the survey and lane stroke across the wait instead
+// of parking the cursor at the last line. Fast visits keep their timing.
+let paperPace=1
 function advance(dt){
  if(params.has('p'))return
  rate+=(1+.245*impulse-rate)*(1-Math.exp(-17*dt))
  impulse*=Math.exp(-3.6*dt)
- let step=dt*rate/8.5
- if(!S.started)step=Math.min(step,Math.max(0,.244-S.progress)*.078)
- S.progress=Math.min(1,S.progress+step)
+ if(!S.started&&!Bay.player){
+  // The plan appears at .11 and the lane at .19. Leave a little room
+  // before the first masonry at .255, even if a request takes a long time.
+  const sketch=Math.max(.021/rate,(.205-S.progress)/.095)
+  paperPace=Math.min(1,sketch)
+ }else if(paperPace<1){
+  paperPace=1-(1-paperPace)*Math.exp(-10*dt)
+  if(paperPace>.999)paperPace=1
+ }
+ // Once the player exists the scripts have arrived. Ease back up while
+ // assembling the landscape, still keeping the footing on the paper.
+ if(!S.started)paperPace=Math.min(paperPace,Math.max(0,.244-S.progress)*26/rate)
+ S.progress=Math.min(1,S.progress+dt*rate/8.5*paperPace)
 }
 let lastTrip
 function tick(dt){

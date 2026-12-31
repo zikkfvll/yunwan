@@ -237,6 +237,27 @@ function silhouette(b){
  }
  return {meshes,g,p,water:receiver(sea+.005,0),top:b.pile?receiver(h+.0035,[.28,.256,.294,.267][b.city]):null}
 }
+// The dove rig uses packed XYZ positions and two absolute wing poses.
+// Read them once per part, applying the same morph deltas and affine world
+// transform as the visible meshes. Both receivers share this vertex stream.
+function projectPart(mesh,out,at){
+ const g=mesh.geometry,src=g.attributes.position.array,m=mesh.matrixWorld.elements
+ const poses=g.morphAttributes.position,weights=mesh.morphTargetInfluences
+ const fold=poses?.[0].array,flex=poses?.[1].array
+ const a=weights?.[0],b=weights?.[1]
+ for(let i=0;i<src.length;i+=3){
+  let x=src[i],y=src[i+1],z=src[i+2]
+  if(fold){
+   x+=(fold[i]-x)*a+(flex[i]-x)*b
+   y+=(fold[i+1]-y)*a+(flex[i+1]-y)*b
+   z+=(fold[i+2]-z)*a+(flex[i+2]-z)*b
+  }
+  out[at++]=m[0]*x+m[4]*y+m[8]*z+m[12]
+  out[at++]=m[1]*x+m[5]*y+m[9]*z+m[13]
+  out[at++]=m[2]*x+m[6]*y+m[10]*z+m[14]
+ }
+ return at
+}
 function projectShadow(b,wide){
  const {meshes,g,p,water,top}=b.shadow
  const sun=Bay.Climate?.sunOffset||noon,strength=sunlight()
@@ -249,14 +270,10 @@ function projectShadow(b,wide){
  light.slope.value.set(dx,dz);light.amount.value=strength*mix(.44,.16,smooth(0,9,y-sea))
  if(top){top.material.uniforms.slope.value.set(dx,dz);top.material.uniforms.amount.value=.56*strength}
  b.base.updateMatrixWorld(true)
- let index=0,n=0
+ let at=0,n=0
  for(const m of meshes){
   if(!m.visible)break // feet are last
-  const total=m.geometry.attributes.position.count
-  for(let i=0;i<total;i++){
-   m.getVertexPosition(i,point).applyMatrix4(m.matrixWorld)
-   p.setXYZ(index++,point.x,point.y,point.z)
-  }
+  at=projectPart(m,p.array,at)
   n+=m.geometry.index.count
  }
  g.setDrawRange(0,n);p.needsUpdate=true
@@ -754,5 +771,5 @@ function update(dt,p){
  pass(dt,wide,fixed)
  magpieStep(dt,p,wide,fixed,quiet)
 }
-Bay.Aviary={init,update,piles}
+Bay.Aviary={init,update,piles,get waterShadow(){return visitors[0]?.shadow?.water}}
 })()
