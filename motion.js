@@ -148,27 +148,38 @@ p.push=0;p.phase=0;p.kickWait=0
 function pace(mode,L){
  return mode==='walk'?5.24:mode==='board'?(O.reduced?8.8:10.2):min(37,13.2+32*L/(L+136))*(O.reduced?.85:1)
 }
-function book(destination,exact=false){
- const span=N.dist(p,destination),cross=N.city(p)!==N.city(destination)
- const walking=O.walkOnly||span<=7.35
- let mode=walking?'walk':cross||span>25?'bike':'board'
+function book(destination,exact=false,prefer=null){
+ const span=N.dist(p,destination)
+ const walking=O.walkOnly||!prefer&&span<=7.35
+ let mode=walking?'walk':prefer==='board'?'board':span>25?'bike':'board'
  let tr=Bay.Trips.plan(p,destination,mode)
- // A wheel may need to go around a block the pedestrian can walk
- // through. Compare before choosing a vehicle, never while moving.
- let onFoot
- const triedBike=mode==='bike'
- // A bicycle on a long boulevard needs space for its two wheels.
- // A small shift to the clear verge is still the same journey.
- const allowance=d=>triedBike?min(3.25,.2+.045*d):min(1.12,.075*d)
- if(!cross&&tr&&!walking&&!tr.unsafe&&tr.length>span+allowance(span)){
+ let onFoot=mode==='walk'?tr:null
+ const fitVehicle=(cand,m,base)=>cand&&!cand.unsafe&&cand.j>cand.i&&
+  cand.length-cand.inset-cand.outset>=(m==='board'?4.12:5.6)&&
+  cand.length<=base+(m==='bike'?min(3.25,.2+.045*base):min(1.12,.075*base))&&
+  Bay.Traffic?.departure?.(cand)!==false
+ const allowance=(m,d)=>m==='bike'?min(3.25,.2+.045*d):min(1.12,.075*d)
+ // Compare against actual walkable distance before choosing or upgrading
+ // a vehicle. Never let city borders, bridges, or a small vehicle detour
+ // near the 7.35 m / 25 m thresholds force a mode switch.
+ if(mode!=='walk'&&tr&&!tr.unsafe&&(tr.length>span+allowance(mode,span)||mode==='board'&&tr.length>25&&!prefer)){
   onFoot=Bay.Trips.plan(p,destination,'walk')
-  if(onFoot&&tr.length>onFoot.length+allowance(onFoot.length)){
+  if(onFoot&&tr.length>onFoot.length+allowance(mode,onFoot.length)){
    tr=onFoot;mode='walk'
   }
  }
- if(!O.walkOnly&&!exact&&tr&&tr.length>25&&!triedBike&&!N.onBridge(destination)){
-  const longer=Bay.Trips.plan(p,destination,'bike')
-  if(longer&&!longer.unsafe&&longer.length>25&&longer.length<tr.length+min(1.12,.075*tr.length)){tr=longer;mode='bike'}
+ if(!O.walkOnly&&!exact&&prefer!=='board'){
+  if(!onFoot&&(mode==='walk'||mode==='board'&&(!tr||tr.unsafe||tr.length>25))){
+   onFoot=Bay.Trips.plan(p,destination,'walk')
+  }
+  const base=onFoot?.length??(tr&&!tr.unsafe?tr.length:span)
+  if(base>25&&mode!=='bike'){
+   const longer=Bay.Trips.plan(p,destination,'bike')
+   if(fitVehicle(longer,'bike',base)){tr=longer;mode='bike'}
+  }else if(base>7.35&&base<=25&&mode==='walk'&&span<=7.35){
+   const rolled=Bay.Trips.plan(p,destination,'board')
+   if(fitVehicle(rolled,'board',base)){tr=rolled;mode='board'}
+  }
  }
  if(mode!=='walk'&&(!tr||tr.unsafe||tr.j<=tr.i||tr.length-tr.inset-tr.outset<(mode==='board'?4.12:5.6)||Bay.Traffic?.departure?.(tr)===false)){
   mode='walk';tr=onFoot||Bay.Trips.plan(p,destination,mode)
@@ -215,7 +226,7 @@ function book(destination,exact=false){
   for(let k=1;k<=12;k++){
    const q=pointAt(tr,inset+tr.heel+.89675*k/12)
    const side=(ankle.x-q.x)*cos(q.a)-(ankle.z-q.z)*sin(q.a)
-   if(abs(side-.462)>.035||abs(wrap(q.a-heel.a))>.16){tr.coastKick=true;break}
+   if(!N.valid(ankle.x,ankle.z)||abs(side-.462)>.035||abs(wrap(q.a-heel.a))>.16){tr.coastKick=true;break}
   }
  }
  return tr
@@ -297,6 +308,7 @@ function follow(points,arrival=null,exact=false){
  if(Bay.Outing?.active)Bay.Outing.exit()
  const dest=points.at(-1)
  if(N.dist(p,dest)<.005){stopPath();if(arrival)arrival();return true}
+ let activeBoard=false
  if(!action&&!p.jump&&!O.walkOnly){
   const moving=trip?.entered&&!trip.walk&&trip.elapsed<trip.brake
   if(moving&&N.dist(dest,target)<.005){
@@ -309,9 +321,10 @@ function follow(points,arrival=null,exact=false){
    Bay.UI?.destination(dest,[dest]);return true
   }
   const mode=moving?trip.mode:!trip&&p.ride===1&&!stow?'board':null
+  activeBoard=mode==='board'
   if(mode&&redirect(dest,arrival,mode))return true
  }
- const tr=book(dest,exact)
+ const tr=book(dest,exact,activeBoard?'board':null)
  if(!tr)return false
  unpose();stopPath();manual=false
  trip=tr;route=tr.nodes.slice(1);target=route.at(-1)
@@ -528,10 +541,11 @@ let blockedHeading=null,shiftBlocked=false,stow=false
 function resetManual(){blockedHeading=null;shiftBlocked=stow=false}
 const shiftHeld=()=>keys.has('ShiftLeft')||keys.has('ShiftRight')
 const boardLimit=()=>O.reduced?8.8:10.2
-function boardGround(q){
- // The 2× rig has axles at ±.444. Leave room to turn in place and to
- // put the deck down without touching an end post or a narrow pavement.
- return N.valid(q.x,q.z)&&!N.onBridge(q,.65)&&N.safeBoard(q,.425)
+function boardGround(q,a=p.angle,mount=false){
+ // The 2× rig has axles at ±.444. Share the exact 5-deck (4 ports + ty)
+ // wheel, rail, and 1.05 m end-post clearance check with automatic routes.
+ if(!N.valid(q.x,q.z)||!N.safeBoard(q,.425))return false
+ return Bay.Trips.boardDeckClear(q,a,mount)
 }
 function boardToggle(){
  if(Bay.Outing?.active||p.jump)return
@@ -542,7 +556,7 @@ function boardToggle(){
   return
  }
  if(O.walkOnly){toast('已选「只走路」，可在「怎么玩」里更改。');return}
- if(!boardGround(p)||!safeLife(p,.46)){toast('这里不够宽，走到开阔处再上板。',1800);return}
+ if(!boardGround(p,p.angle,true)||!safeLife(p,.46)){toast('这里不够宽，走到开阔处再上板。',1800);return}
  manual=true;stow=shiftBlocked=false;blockedHeading=null;unpose()
 }
 function requestJump(){
@@ -554,7 +568,7 @@ function requestJump(){
  const reach=(duration+.11)*velocity
  for(let j=0;j<=12;j++){
    let q=next(p,reach*j/12,angle)
-   if(!N.valid(q.x,q.z)||N.coastZone(q,.158)||!N.safeBoard(q,.067)||!safeLife(q,.21)||p.ride>.9&&!boardGround(q)){toast('这里太挤，换块开阔的地面。',1500);return}
+   if(!N.valid(q.x,q.z)||N.coastZone(q,.158)||!N.safeBoard(q,.067)||!safeLife(q,.21)||p.ride>.9&&!boardGround(q,angle,false)){toast('这里太挤，换块开阔的地面。',1500);return}
  }
  if(trip){if(trip.length-trip.distance<reach+.18)return;stopPath();if(p.ride>.9){manual=true;stow=false}}
  p.jump={clock:0,velocity,angle,up,duration,lift:.105,landed:false,high}
@@ -598,14 +612,18 @@ function actAt(s,fn){
 // Keep the small angular correction for the four diagonal-key crossings.
 // The route array is an indicator for UI/residents, never a manual input.
 function bridgeAim(ctl){
- if(!ctl||p.jump||action||p.ride||p.cycle)return ctl
- const span=N.onBridge(p,.18)
+ if(!ctl||p.jump||action||p.cycle)return ctl
+ const span=p.ride?Bay.Trips.boardDeckAt(p,5.6):N.onBridge(p,.18)
  if(!span)return ctl
  const {bridge:b,c}=span,ux=(b.b[0]-b.a[0])/b.length,uz=(b.b[1]-b.a[1])/b.length
  const along=sin(ctl.a)*ux+cos(ctl.a)*uz
  if(abs(along)<.94)return ctl
- const correction=abs(c)<.018?0:N.clamp(c/.69,-.59,.59)
  const dir=sign(along)
+ if(p.ride){
+  const t=span.rawT
+  if(t<0&&(dir<0||abs(c)>=b.width*.5-.05)||t>b.length&&(dir>0||abs(c)>=b.width*.5-.05))return ctl
+ }
+ const correction=abs(c)<.018?0:p.ride?N.clamp(c/1.1,-.28,.28):N.clamp(c/.69,-.59,.59)
  return {...ctl,a:atan2(dir*ux-uz*correction,dir*uz+ux*correction)}
 }
 // Shorten the last stride toward a rail or end post. A full forward step
@@ -630,7 +648,7 @@ function boardRoom(a,launch=false){
  const x=sin(a),z=cos(a),q={x:0,z:0}
  for(let i=1;i<=count;i++){
   q.x=p.x+x*(step*i);q.z=p.z+z*(step*i)
-  if(!boardGround(q)||!safeLife(q,.46))return step*(i-1)
+  if(!boardGround(q,a,false)||!safeLife(q,.46))return step*(i-1)
  }
  return step*count
 }
@@ -679,9 +697,9 @@ function drive(dt){
  if(blockedHeading!==null&&abs(wrap(a-blockedHeading))>.42)blockedHeading=null
  const held=manual||shift&&!shiftBlocked&&active
  let can=held&&!stow&&!O.walkOnly&&!action&&!trip
- if(can&&!was&&(!boardGround(p)||!safeLife(p,.46)||active&&boardRoom(a,true)<1.36)){
+ if(can&&!was&&(!boardGround(p,a,true)||!safeLife(p,.46)||active&&boardRoom(a,true)<1.36)){
   if(manual)toast('前方太窄，换个方向再上板。',1600)
-  manual=false;shiftBlocked=shift;can=false
+  manual=false;can=false
  }
  if(j)can=was>.5
  if(!can&&was&&!j)stow=true
@@ -698,7 +716,7 @@ function drive(dt){
  const board=!!(was||p.ride)
  if(board){
   const ahead=can&&active&&blockedHeading===null&&bend<.32?boardRoom(p.angle):0
-  if(ahead<=.17&&can&&active&&!j&&bend<.32)holdBoard(a)
+  if(ahead<=.17&&can&&active&&!j&&bend<.32&&!boardGround(next(p,.17,p.angle),p.angle,false))holdBoard(a)
   if(can&&active&&blockedHeading===null&&bend<.32){
    desired=min(boardLimit(),sqrt(2*15.8*max(0,ahead-.16)))*ctl.amount*smooth(.64,.838,p.ride)
    if(p.push&&p.push<.32)desired=min(desired,max(5.5,p.speed))
@@ -722,8 +740,8 @@ function drive(dt){
  if(d>1e-6){
   if(board){
    const q=next(p,d,angle)
-   if(boardGround(q)&&N.straight(p,q)&&safeLife(q,.41))pos=q
-   else if(can&&active&&!j&&bend<.32)holdBoard(a)
+   if(boardGround(q,angle,false)&&N.straight(p,q)&&safeLife(q,.41))pos=q
+   else if(can&&active&&!j&&bend<.32&&(!boardGround(q,angle,false)||!N.straight(p,q)))holdBoard(a)
   }else pos=N.walk(p,d*sin(angle),d*cos(angle),q=>safeLife(q,.004))
  }
  const travel=N.dist(old,pos)

@@ -39,6 +39,7 @@ const P={
 let hostView=null,root=null
 let bodyMat=null,roofMat=null,glassMat=null,lanternMat=null,haloMat=null,aoMats=[]
 let zhaoPivot=null,pigeonHead=null,pigeonBody=null,haloMesh=null
+let fadeMask=null,fadeCtrl=null,fadeDrop=0,fadeQueued=false,lastFadeX=NaN,lastFadeZ=NaN
 let clock=0,swayAngle=0,swayVel=0,swaySide=0,swaySideVel=0
 const air={}
 const tmpColor=new T.Color()
@@ -777,7 +778,10 @@ function update(dt,player){
   inRange=d<max(44,span*1.35+26)
  }
  root.visible=arrived&&inRange
- if(!root.visible)return
+ if(!root.visible){
+  if(fadeDrop>0){fadeDrop=0;fadeCtrl?.(1)}
+  return
+ }
 
  // 1. 昼夜与雨天材质联动（兼容无 Climate 的独立测试环境）
  const night=clamp(C?.night??0,0,1)
@@ -803,7 +807,41 @@ function update(dt,player){
  // 门廊宫灯与柔和雾晕
  const lampGlow=clamp(lamps*1.12+rain*.18,0,1.18)
  lanternMat.emissiveIntensity=lampGlow
- haloMat.opacity=clamp((lamps*.46+rain*.08)*(1+.18*rain),0,.56)
+ const baseHalo=clamp((lamps*.46+rain*.08)*(1+.18*rain),0,.56)
+
+ // 1.5 人物走到胡同小建筑后方时顺滑整栋半透明（复用 Models 投影深度缓存与预深度通道）
+ // 首次进京远离胡同时不阻塞当帧：仅在靠近后方遮挡包络或空闲切片中构建一次深度网格
+ let fadeOpacity=1
+ if(player&&B.Models?.buildingOcclusion){
+  const inZone=player.z<-36&&player.x>88&&player.x<120
+  if(!fadeMask&&B.Models.maskFromObject){
+   if(inZone)fadeMask=B.Models.maskFromObject(root,CX,CZ,.30)
+   else if(!fadeQueued&&typeof window.requestIdleCallback==='function'){
+    fadeQueued=true
+    window.requestIdleCallback(()=>{if(!fadeMask&&root)fadeMask=B.Models.maskFromObject(root,CX,CZ,.30)},{timeout:800})
+   }
+  }
+  const target=inZone&&fadeMask?B.Models.buildingOcclusion(fadeMask,CX,CZ,player,hostView.w||40):0
+  const jumped=Number.isFinite(lastFadeX)&&hypot(player.x-lastFadeX,player.z-lastFadeZ)>3.5
+  const fdt=Number.isFinite(dt)?clamp(dt,0,.1):0
+  if(fdt===0||jumped||O.reduced)fadeDrop=target
+  else{
+   const rate=target>fadeDrop?11.5:8.5
+   const step=(target-fadeDrop)*(1-exp(-fdt*rate))
+   if(target<fadeDrop&&target<.002){
+    const floor=min(fadeDrop,fdt*1.15)
+    fadeDrop=max(0,fadeDrop+min(step,-floor))
+   }else fadeDrop+=step
+   if(fadeDrop<.004&&target<.004)fadeDrop=0
+   else if(abs(target-fadeDrop)<.001)fadeDrop=target
+  }
+  lastFadeX=player.x;lastFadeZ=player.z
+  fadeOpacity=1-fadeDrop
+  if(fadeDrop>.001&&!fadeCtrl&&B.Models.attachFade)fadeCtrl=B.Models.attachFade(root)
+  fadeCtrl?.(fadeOpacity)
+ }
+
+ haloMat.opacity=baseHalo*fadeOpacity
  haloMesh.visible=haloMat.opacity>.015
  if(haloMesh.visible&&hostView.camera){
   haloMesh.quaternion.copy(hostView.camera.quaternion)

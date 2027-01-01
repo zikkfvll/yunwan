@@ -13,6 +13,195 @@ float avatarEdge(vec3 lateral){
  float v=abs(lateral.y)*1.206218;
  return length(vec2(h,max(0.,v-.91)))-bayWidth;
 }`;
+// Fixed orthographic camera basis matching world.js (az=36°, el=34°).
+const CAM_RX=0.8090169943749475,CAM_RZ=-0.5877852522924731;
+const CAM_UX=-0.3286853415797343,CAM_UY=0.8290375725550416,CAM_UZ=-0.4523965620282575;
+const CAM_EX=0.4872960590665712,CAM_EY=0.5591929034707469,CAM_EZ=0.6707054851162205;
+const HOUSE_SPILL=.66;
+// Rasterise real triangles once in the fixed orthographic camera basis.
+// Self-contained so the model worker can execute it off the main thread.
+function buildOcclusionMask(pos,index,yaw=0,cell=.30){
+ const RX=0.8090169943749475,RZ=-0.5877852522924731
+ const UX=-0.3286853415797343,UY=0.8290375725550416,UZ=-0.4523965620282575
+ const EX=0.4872960590665712,EY=0.5591929034707469,EZ=0.6707054851162205
+ const vc=(pos.length/3)|0
+ if(!vc||!index||index.length<3)return null
+ const cy=Math.cos(yaw),sy=Math.sin(yaw)
+ const U=new Float32Array(vc),V=new Float32Array(vc),D=new Float32Array(vc)
+ let u0=Infinity,u1=-Infinity,v0=Infinity,v1=-Infinity,d0=Infinity,d1=-Infinity
+ for(let i=0;i<vc;i++){
+  const lx=pos[3*i],ly=pos[3*i+1],lz=pos[3*i+2]
+  const x=cy*lx+sy*lz,z=-sy*lx+cy*lz
+  const u=x*RX+z*RZ,v=x*UX+ly*UY+z*UZ,d=x*EX+ly*EY+z*EZ
+  U[i]=u;V[i]=v;D[i]=d
+  if(u<u0)u0=u;if(u>u1)u1=u
+  if(v<v0)v0=v;if(v>v1)v1=v
+  if(d<d0)d0=d;if(d>d1)d1=d
+ }
+ const w=Math.max(1,Math.ceil((u1-u0)/cell)+1),h=Math.max(1,Math.ceil((v1-v0)/cell)+1),inv=1/cell
+ const raw=new Float32Array(w*h)
+ raw.fill(-1e9)
+ for(let t=0;t<index.length;t+=3){
+  const ia=index[t],ib=index[t+1],ic=index[t+2]
+  const au=U[ia],av=V[ia],ad=D[ia]
+  const bu=U[ib],bv=V[ib],bd=D[ib]
+  const cu=U[ic],cv=V[ic],cd=D[ic]
+  let minU=au,maxU=au,minV=av,maxV=av
+  if(bu<minU)minU=bu;if(bu>maxU)maxU=bu
+  if(cu<minU)minU=cu;if(cu>maxU)maxU=cu
+  if(bv<minV)minV=bv;if(bv>maxV)maxV=bv
+  if(cv<minV)minV=cv;if(cv>maxV)maxV=cv
+  const ix0=Math.max(0,Math.floor((minU-u0)*inv)),ix1=Math.min(w-1,Math.floor((maxU-u0)*inv))
+  const iy0=Math.max(0,Math.floor((minV-v0)*inv)),iy1=Math.min(h-1,Math.floor((maxV-v0)*inv))
+  if(ix0===ix1&&iy0===iy1){
+   if(maxU-minU<.015&&maxV-minV<.015)continue
+   const k=iy0*w+ix0,dm=ad>bd?(ad>cd?ad:cd):(bd>cd?bd:cd)
+   if(dm>raw[k])raw[k]=dm
+   continue
+  }
+  const e1u=bu-au,e1v=bv-av,e2u=cu-au,e2v=cv-av,det=e1u*e2v-e1v*e2u
+  if(Math.abs(det)<1e-6)continue
+  const invDet=1/det,dd1=bd-ad,dd2=cd-ad
+  for(let iy=iy0;iy<=iy1;iy++){
+   const pv=v0+(iy+.5)*cell-av,row=iy*w
+   for(let ix=ix0;ix<=ix1;ix++){
+    const pu=u0+(ix+.5)*cell-au
+    const a=(pu*e2v-pv*e2u)*invDet,b=(e1u*pv-e1v*pu)*invDet
+    if(a>=-1e-3&&b>=-1e-3&&a+b<=1.001){
+     const d=ad+a*dd1+b*dd2
+     if(d>raw[row+ix])raw[row+ix]=d
+    }
+   }
+  }
+ }
+ const data=new Int16Array(w*h)
+ for(let i=0;i<raw.length;i++){
+  const r=raw[i]
+  data[i]=r<-1e8?-32768:Math.max(-32767,Math.min(32767,Math.round(r*100)))
+ }
+ return {u0,v0,u1,v1,d0,d1,w,h,cell,data}
+}
+function maskFromObject(root,originX,originZ,cell=.30){
+ root.updateWorldMatrix(true,true)
+ const meshes=[]
+ let totalVerts=0,totalIdx=0
+ root.traverse(o=>{
+  if(!o.isMesh||!o.geometry||o.material?.transparent||o.userData?.isFadePre)return
+  const g=o.geometry,p=g.attributes?.position
+  if(!p||p.count<3)return
+  meshes.push(o)
+  totalVerts+=p.count
+  totalIdx+=g.index?g.index.count:p.count
+ })
+ if(totalIdx<3)return null
+ const pts=new Float32Array(totalVerts*3)
+ const idx=totalVerts>65535?new Uint32Array(totalIdx):new Uint16Array(totalIdx)
+ const v=V()
+ let vOff=0,iOff=0
+ for(const o of meshes){
+  const g=o.geometry,p=g.attributes.position,m=o.matrixWorld,base=vOff
+  for(let i=0;i<p.count;i++){
+   v.set(p.getX(i),p.getY(i),p.getZ(i)).applyMatrix4(m)
+   const k=vOff*3
+   pts[k]=v.x-originX;pts[k+1]=v.y;pts[k+2]=v.z-originZ
+   vOff++
+  }
+  const ix=g.index
+  if(ix){
+   const a=ix.array
+   for(let i=0;i<a.length;i++)idx[iOff++]=base+a[i]
+  }else{
+   for(let i=0;i<p.count;i++)idx[iOff++]=base+i
+  }
+ }
+ return buildOcclusionMask(pts,idx,0,cell)
+}
+function sampleOcclusion(mask,bx,bz,player){
+ if(!mask||!player)return 0
+ const px=player.x-bx,pz=player.z-bz,py=player.altitude||0
+ const sit=player.sit||0,ride=player.ride||0,cycle=player.cycle||0
+ const yF=py+.32,yH=py+3.35-.65*sit+.12*ride+.10*cycle
+ const halfW=.48+.12*ride+.15*cycle,pad=.36
+ const uC=px*CAM_RX+pz*CAM_RZ
+ const vBase=px*CAM_UX+pz*CAM_UZ
+ const dBase=px*CAM_EX+pz*CAM_EZ
+ const vF=vBase+yF*CAM_UY,vH=vBase+yH*CAM_UY
+ const dF=dBase+yF*CAM_EY,dH=dBase+yH*CAM_EY
+ const reach=1.25*cycle+.55*ride
+ let hu=0,hv=0,hd=0,extraU=0,extraV=0,extraD=0
+ if(reach>.05){
+  const ang=player.angle||0,sa=Math.sin(ang),ca=Math.cos(ang)
+  hu=(sa*CAM_RX+ca*CAM_RZ)*reach
+  hv=(sa*CAM_UX+ca*CAM_UZ)*reach
+  hd=(sa*CAM_EX+ca*CAM_EZ)*reach
+  extraU=Math.abs(hu);extraV=Math.abs(hv);extraD=Math.abs(hd)
+ }
+ if(uC+halfW+extraU+pad<mask.u0||uC-halfW-extraU-pad>mask.u1)return 0
+ if(vH+extraV+pad<mask.v0||vF-extraV-pad>mask.v1)return 0
+ if(Math.min(dF,dH)-extraD-1.5>mask.d1)return 0
+ const inv=1/mask.cell,data=mask.data,mw=mask.w,u0=mask.u0,v0=mask.v0,cell=mask.cell
+ const ix0=Math.max(0,Math.floor((uC-halfW-pad-u0)*inv))
+ const ix1=Math.min(mw-1,Math.floor((uC+halfW+pad-u0)*inv))
+ const iy0=Math.max(0,Math.floor((vF-pad-v0)*inv))
+ const iy1=Math.min(mask.h-1,Math.floor((vH+pad-v0)*inv))
+ const vSpan=Math.max(.01,vH-vF)
+ const coreV0=vF+vSpan*.12,coreHalfW=.26
+ let best=0,overlapSum=0,coreTotal=0,coreHit=0
+ for(let iy=iy0;iy<=iy1;iy++){
+  const cv=v0+(iy+.5)*cell
+  const t=cv<=vF?0:cv>=vH?1:(cv-vF)/vSpan
+  const dv=cv<vF?vF-cv:cv>vH?cv-vH:0
+  const dAt=dF+t*(dH-dF),row=iy*mw,inCoreV=cv>=coreV0&&cv<=vH
+  for(let ix=ix0;ix<=ix1;ix++){
+   const cu=u0+(ix+.5)*cell
+   const inCore=inCoreV&&Math.abs(cu-uC)<=coreHalfW
+   if(inCore)coreTotal++
+   const q=data[row+ix]
+   if(q===-32768)continue
+   const gap=q*.01-dAt
+   if(gap<=.22)continue
+   const dw=Bay.smooth(.22,.58,gap)
+   if(inCore)coreHit+=dw
+   const du=Math.max(0,Math.abs(cu-uC)-halfW)
+   const dist=du&&dv?Math.hypot(du,dv):du+dv
+   if(dist>=pad)continue
+   const ew=Bay.smooth(pad,0,dist)
+   const s=dw*ew
+   if(s>best)best=s
+   if(dist<=.15)overlapSum+=dw
+  }
+ }
+ // Also check front/rear bicycle or skateboard extremities with their true depths.
+ if(reach>.05){
+  const vWheel=vBase+(py+.58)*CAM_UY,dWheel=dBase+(py+.58)*CAM_EY,wPad=.36
+  for(const dir of [-1,1]){
+   const wu=uC+dir*hu,wv=vWheel+dir*hv,wd=dWheel+dir*hd
+   if(wu+wPad<mask.u0||wu-wPad>mask.u1||wv+wPad<mask.v0||wv-wPad>mask.v1)continue
+   const wx0=Math.max(0,Math.floor((wu-wPad-u0)*inv)),wx1=Math.min(mw-1,Math.floor((wu+wPad-u0)*inv))
+   const wy0=Math.max(0,Math.floor((wv-wPad-v0)*inv)),wy1=Math.min(mask.h-1,Math.floor((wv+wPad-v0)*inv))
+   for(let iy=wy0;iy<=wy1;iy++){
+    const dv=Math.abs(v0+(iy+.5)*cell-wv),row=iy*mw
+    for(let ix=wx0;ix<=wx1;ix++){
+     const q=data[row+ix]
+     if(q===-32768)continue
+     const gap=q*.01-wd
+     if(gap<=.22)continue
+     const du=Math.abs(u0+(ix+.5)*cell-wu),dist=Math.hypot(du,dv)
+     if(dist>=wPad)continue
+     const dw=Bay.smooth(.22,.58,gap),ew=Bay.smooth(wPad,0,dist),s=dw*ew
+     if(s>best)best=s
+     if(dist<=.18)overlapSum+=dw
+    }
+   }
+  }
+ }
+ if(best<=0&&coreHit<=0)return 0
+ const coreRatio=coreTotal>0?coreHit/coreTotal:0
+ const coreFactor=Bay.smooth(.02,.42,coreRatio)
+ const edgeCap=reach>.05?.48:.32
+ const edgeFactor=edgeCap*best*Bay.smooth(.15,1.5,overlapSum)
+ return Math.max(coreFactor,edgeFactor)
+}
 const common={bayWidth:{value:.88},bayTime:{value:0},bayWind:{value:0},bayEye:{value:V(.476,.56,.68)},bayFocus:{value:V(0,-20,0)},bayGust:{value:V(0,0,0)}};
 function receive(id,data){compressed.set(id,data)}
 async function decompress(bytes){
@@ -40,7 +229,7 @@ function readPayload(bin){
  const index=doc.accessors[5].componentType===5125?new Uint32Array(i.buffer):new Uint16Array(i.buffer)
  return {v,index,pos,node,vertexCount}
 }
-function unwrapPayload({v,index,pos,node,vertexCount,volume,rooms,normals,hasPanes}){
+function unwrapPayload({v,index,pos,node,vertexCount,volume,rooms,normals,hasPanes,mask}){
  const g=new T.BufferGeometry();
  const unsigned=new T.InterleavedBuffer(v,normals?8:16)
  const signed=new T.InterleavedBuffer(normals||new Int8Array(v.buffer),normals?4:16)
@@ -60,7 +249,7 @@ function unwrapPayload({v,index,pos,node,vertexCount,volume,rooms,normals,hasPan
   g.boundingSphere.center.set(cx,cy,cz);g.boundingSphere.radius=radius
  }
  g.userData.boundary=node.extras.bounds;
- return {geometry:g,signs:node.extras.signs,bounds:node.extras.bounds,key:node.name,vertices:vertexCount}
+ return {geometry:g,signs:node.extras.signs,bounds:node.extras.bounds,key:node.name,vertices:vertexCount,mask:mask||null}
 }
 function unpack(bin){return unwrapPayload(readPayload(bin))}
 // Same quantisation as the GLB attributes. Adjacent faces often reuse
@@ -265,8 +454,10 @@ async function runPayload(event){
   if(block){
    shapePayload(payload,block)
    roomPayload(payload,block.id)
+   payload.mask=buildOcclusionMask(payload.pos,payload.index,block.yaw||0)
   }
   const buffers=[payload.index.buffer,payload.pos.buffer]
+  if(payload.mask)buffers.push(payload.mask.data.buffer)
   if(sites?.length)forestPayload(payload,sites,eye,buffers)
   if(compact&&(!block||payload.rooms))packPayload(payload)
   buffers.push(payload.v.buffer)
@@ -298,7 +489,7 @@ function loadPayload(id,body,compact=false){
     'const panes=',code.startsWith('function panes(')?code:'null',';\nconst bytes=',Bay.bytes.toString(),';\n',
     streetCanopy.toString(),'\n',trimCrown.toString(),'\n',crownProfile.toString(),'\n',forestPayload.toString(),'\n',
     'const printed=new Set();\n',plateKey.toString(),'\n',paintPlate.toString(),'\n',paintBlock.toString(),'\n',
-    readPayload.toString(),'\n',shapePayload.toString(),'\n',roomPayload.toString(),'\n',packPayload.toString(),'\nself.onmessage=',runPayload.toString(),';']
+    buildOcclusionMask.toString(),'\n',readPayload.toString(),'\n',shapePayload.toString(),'\n',roomPayload.toString(),'\n',packPayload.toString(),'\nself.onmessage=',runPayload.toString(),';']
    const url=URL.createObjectURL(new Blob(source,{type:'text/javascript'}))
    try{modelWorker=new Worker(url,{name:'Yunwan GLB'})}finally{URL.revokeObjectURL(url)}
    const local=modelWorker
@@ -313,7 +504,7 @@ function loadPayload(id,body,compact=false){
    }
   }
   const b=Bay.plan?.blocks.find(o=>o.id===id.replace(/-d$/,''))
-  const block=b?.fit?{id:b.id,h:b.h,fit:b.fit}:null
+  const block=b?.fit?{id:b.id,h:b.h,fit:b.fit,yaw:b.yaw?Math.PI:0}:null
   const response=new Promise(resolve=>callbacks.set(id,resolve))
   const sites=[],eye=Bay.View?.eye
   if(!block&&eye)for(const e of Bay.View.plantings||[]){
@@ -343,7 +534,10 @@ async function read(id){
  if(!payload){
   payload=readPayload(await decompress(Bay.bytes(body)))
   const b=Bay.plan?.blocks.find(o=>o.id===id.replace(/-d$/,''))
-  if(b?.fit)shapePayload(payload,b)
+  if(b?.fit){
+   shapePayload(payload,b)
+   payload.mask=buildOcclusionMask(payload.pos,payload.index,b.yaw?Math.PI:0)
+  }
  }
  compressed.delete(id)
  const asset=unwrapPayload(payload)
@@ -448,16 +642,7 @@ const ink=`varying vec3 bayWorld,bayRGB;
  float grain(vec2 p){vec3 q=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973));q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
  float paper(vec2 x){vec2 p=floor(x),u=fract(x);u=u*u*(3.-2.*u);return mix(mix(grain(p),grain(p+vec2(1.,0.)),u.x),mix(grain(p+vec2(0.,1.)),grain(p+1.),u.x),u.y);}
 `;
-const tint=`
- vec3 delta=bayWorld-bayFocus;
- float along=dot(delta,bayEye);
- if(along>.72){
-    vec3 lateral=delta-bayEye*along;
-    // A thin lamp post only needs to clear the silhouette itself.
-    float edge=avatarEdge(lateral)+baySlender*.243;
-    float feather=mix(.56,.078,baySlender);
-    if(edge<=0.||(edge<feather&&grain(floor(gl_FragCoord.xy))>smoothstep(0.,feather,edge)))discard;
- }
+const tintBody=`
  vec3 pigment=mix(bayRGB/12.92,pow((bayRGB+.055)/1.055,vec3(2.4)),step(vec3(.04045),bayRGB));
  float ao=bayAO;
  vec2 uv=vec2(bayWorld.x+bayWorld.z,bayWorld.y);
@@ -486,6 +671,17 @@ const tint=`
  }
  diffuseColor.rgb*=pigment*(.25+.81*ao);
 `;
+const tint=`
+ vec3 delta=bayWorld-bayFocus;
+ float along=dot(delta,bayEye);
+ if(along>.72){
+    vec3 lateral=delta-bayEye*along;
+    // A thin lamp post only needs to clear the silhouette itself.
+    float edge=avatarEdge(lateral)+baySlender*.243;
+    float feather=mix(.56,.078,baySlender);
+    if(edge<=0.||(edge<feather&&grain(floor(gl_FragCoord.xy))>smoothstep(0.,feather,edge)))discard;
+ }
+`+tintBody;
 // Transmitted sun is strongest when the visible side of a thin leaf faces
 // away from the sun. Opaque stems get no transmission. Use the same PCF and
 // cloud term as Lambert, so a shaded inner branch cannot light itself.
@@ -496,7 +692,7 @@ const leafLight=`
   outgoingLight+=through*diffuseColor.rgb*mix(vec3(1.08,1.,.76),vec3(1.17,.74,.49),max(ycSky.z,ycSky.w));
  }
 `;
-function finish(id,uniforms,depth=false){
+function finish(id,uniforms,depth=false,house=false){
  const m=depth?new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking,side:T.DoubleSide}):new T.MeshLambertMaterial({side:T.DoubleSide});
  m.onBeforeCompile=s=>{
   const air=Bay.Currents?.glsl||''
@@ -504,14 +700,14 @@ function finish(id,uniforms,depth=false){
   const motion=air?assembly.replace('transformed.x+=exposed*(.054*v+.093*impulse);','transformed.xz+=exposed*.052*(inverse(mat3(bayFrame))*bayAir(loc)).xz;').replace('transformed.z+=exposed*(.022*v+.027*impulse);',''):assembly
   s.vertexShader=defs+air+s.vertexShader.replace('#include <begin_vertex>',motion);
   if(depth)return;
-  s.fragmentShader=ink+s.fragmentShader.replace('#include <color_fragment>',tint).replace('#include <opaque_fragment>',`
+  s.fragmentShader=ink+s.fragmentShader.replace('#include <color_fragment>',house?tintBody:tint).replace('#include <opaque_fragment>',`
    if(bayKind>7.5&&bayKind<8.5)outgoingLight+=.36*diffuseColor.rgb;
    #include <opaque_fragment>`);
   Bay.Climate?.model(s);
   const through=s.fragmentShader.includes('float ycIncident')&&s.fragmentShader.includes('float tissue=0.;')&&s.fragmentShader.includes('uniform vec3 ycSunDir')
   if(through)s.fragmentShader=s.fragmentShader.replace('#include <opaque_fragment>',leafLight+'#include <opaque_fragment>')
  };
- m.customProgramCacheKey=()=>depth?'bay-depth-2':'bay-lambert-3';m.shadowSide=T.DoubleSide;return m
+ m.customProgramCacheKey=()=>depth?'bay-depth-2':house?'bay-lambert-4':'bay-lambert-3';m.shadowSide=T.DoubleSide;return m
 }
 // Near and far blocks carry the same lettering. The plane and texture
 // are immutable. Keep separate materials for the foreground fade.
@@ -569,10 +765,11 @@ function plaque(d){
  signArt.set(artKey,{geometry:sign.geometry,material:sign.material})
  sign.position.fromArray(d.p);sign.quaternion.fromArray(d.q);return sign
 }
-function make(asset,h){
+function make(asset,h,house=false){
+ const isHouse=!!house||!!(asset.key&&Bay.plan?.blocks?.some(b=>b.id===asset.key.replace(/-d$/,'')));
  const group=new T.Group(),uniforms={baySlender:{value:asset.key==='lamp'?1:0},raising:{value:1},bayHeight:{value:h||asset.bounds[1][1]}};
  group.userData.bayHeight=uniforms.bayHeight.value;
- const body=new T.Mesh(asset.geometry,finish(asset.key,uniforms));body.customDepthMaterial=finish(asset.key,uniforms,true);
+ const body=new T.Mesh(asset.geometry,finish(asset.key,uniforms,false,isHouse));body.customDepthMaterial=finish(asset.key,uniforms,true,isHouse);
  body.castShadow=true;body.receiveShadow=true;Bay.Finish?.apply(body,asset);group.add(body);group.name=asset.key;
  const signs=new T.Group();for(const s of asset.signs)signs.add(plaque(s));group.add(signs);
  group.userData.rise=t=>{uniforms.raising.value=t;signs.visible=t>=.935;group.visible=t>.004};
@@ -585,7 +782,7 @@ const hasCanopy=/^(?:bamboo|camphor|cherry|ginkgo|green|locust|willow(?:[1-9]|1[
 function install(kind,x,z,k=1,yaw=0,city=-1,building=null,y=0){
  const root=new T.Group();root.position.set(x,y,z);root.scale.setScalar(k);root.rotation.y=yaw;root.name=kind;
  root.updateMatrix();root.matrixAutoUpdate=false
- const entry={root,kind,city,building,x,z,k,active:'',need:'',page:null,rise:1,shown:false,radius:building?Math.hypot(building.d,building.w)/2:3.8*k};
+ const entry={root,kind,city,building,x,z,k,active:'',need:'',page:null,rise:1,shown:false,alphaDrop:0,opacity:1,radius:building?Math.hypot(building.d,building.w)/2:3.8*k};
  if(!building&&hasCanopy.test(kind)){
   // Stagger the switch across the grove. Tall specimens hold detail a
   // little longer, and reversing a pinch does not flip the same page back.
@@ -691,7 +888,8 @@ function trimCrown(asset,e,wx,wz,start,pull,eaves=12,span=2,corner=false){
 // distant facade, its lettering and its lightmap be made between frames.
 function pageFor(entry,name,asset){
  if(entry[name])return entry[name]
- const copy=make(streetCanopy(asset,entry),entry.building?.h)
+ const copy=make(streetCanopy(asset,entry),entry.building?.h,!!entry.building)
+ if(asset.mask)copy.userData.mask=asset.mask
  const plant=asset.plants?.get(entry.root.id)
  if(plant){copy.userData.profile=plant.profile;asset.plants.delete(entry.root.id)}
  entry[name]=copy
@@ -868,11 +1066,20 @@ function updateModel(entry,name,priority){
    stageBuffers(copy.children[0].geometry.attributes)
   }
   const sameCrown=!!entry.page&&!!entry.canopy
-  if(entry.page)entry.root.remove(entry.page);
+  const prevPage=entry.page
+  if(prevPage){prevPage.userData.cover?.(0);entry.root.remove(prevPage)}
   entry.page=copy;entry.root.add(copy);entry.active=name;copy.userData.rise(entry.rise)
   // Only freeze the GLB page. Chimes, steam and Dot are live siblings.
   // Raising, leaf sway and the street cutaway use shader uniforms.
   copy.updateWorldMatrix(true,true);copy.matrixWorldAutoUpdate=false
+  if(entry.building){
+   if(!entry.shown&&Bay.player)entry.alphaDrop=targetHouseDrop(entry,Bay.player,Bay.View?.w||40)
+   entry.opacity=1-entry.alphaDrop
+   if(entry.alphaDrop>.001){
+    if(!copy.userData.cover)copy.userData.cover=coverLayer(copy,1,false)
+    copy.userData.cover(entry.alphaDrop)
+   }
+  }
   entry.shown=true;Bay.View?.relight(sameCrown)
  }).catch(()=>{
   if(entry.need!==name)return;
@@ -961,53 +1168,222 @@ function cull(x,z,width,city){
 function raise(e,v){
  if(!e||e.rise===v)return;e.rise=v;e.page?.userData.rise(v)
 }
-// A kiosk directly in front of the visitor should read as a whole, light
-// foreground plane. A transparent depth prepass keeps just the nearest
-// surface, so the counter, rear face and roof do not pile up in the glass.
+// Share position/finish/index without bayTint so terrain.js water mirror skips
+// the invisible depth-prepass mesh and never duplicates building triangles.
+function depthGeometry(src){
+ const g=new T.BufferGeometry()
+ if(src.attributes?.position)g.setAttribute('position',src.attributes.position)
+ if(src.attributes?.finish)g.setAttribute('finish',src.attributes.finish)
+ if(src.index)g.setIndex(src.index)
+ g.boundingBox=src.boundingBox;g.boundingSphere=src.boundingSphere
+ return g
+}
+let signMaskMat=null
+// A foreground building or tree reads as a single, clean translucent plane.
+// A depth prepass keeps only the frontmost surface, preventing interior faces,
+// rear wings and double-sided surfaces from stacking over the character.
 function coverLayer(page,spill=.68,tree=false,preview){
  const [body,signs]=page.children,solid=body.material
  const mask=new T.MeshBasicMaterial({transparent:true,side:T.DoubleSide,colorWrite:false,depthWrite:true})
- // Keep wind deformation identical in the depth and colour passes.
- if(tree){
+ // Keep wind sway (incl. courtyard trees/planters in buildings) and raising
+ // bit-exact between depth prepass and translucent color pass.
+ if(body.customDepthMaterial?.onBeforeCompile){
   mask.onBeforeCompile=body.customDepthMaterial.onBeforeCompile
   mask.customProgramCacheKey=()=>body.customDepthMaterial.customProgramCacheKey()+'-foliage-shape-1'
  }
  mask.forceSinglePass=true
- const pre=new T.Mesh(body.geometry,mask)
+ const pre=new T.Mesh(depthGeometry(body.geometry),mask)
  pre.raycast=()=>{};pre.name='前景深度';pre.visible=false
+ pre.castShadow=false;pre.receiveShadow=false
  pre.renderOrder=3
  const soft=solid.clone()
  soft.transparent=true;soft.forceSinglePass=true;soft.depthWrite=false
- soft.onBeforeCompile=function(s,r){
-  solid.onBeforeCompile.call(this,s,r)
-  s.fragmentShader=s.fragmentShader.replace(
-   /if\(along>\.72\)\{[^}]+\}/,
-   tree?'if(along>.2){float margin=avatarEdge(delta-bayEye*along);diffuseColor.a*=mix(1.,.032+.968*smoothstep(-.075,2.31,margin),1.-smoothstep(.455,.915,opacity));}':
-   'if(along>.2){float edge=avatarEdge(delta-bayEye*along);float fill=smoothstep(.05,2.7,edge);diffuseColor.a*=mix(1.,fill,1.-smoothstep(.32,.83,opacity));}'
-  )
+ if(tree){
+  soft.onBeforeCompile=function(s,r){
+   solid.onBeforeCompile.call(this,s,r)
+   s.fragmentShader=s.fragmentShader.replace(
+    /if\(along>\.72\)\{[^}]+\}/,
+    'if(along>.2){float margin=avatarEdge(delta-bayEye*along);diffuseColor.a*=mix(1.,.032+.968*smoothstep(-.075,2.31,margin),1.-smoothstep(.455,.915,opacity));}'
+   )
+  }
+  soft.customProgramCacheKey=()=>solid.customProgramCacheKey()+'-tree-front-1'
+ }else{
+  soft.onBeforeCompile=function(s,r){
+   solid.onBeforeCompile.call(this,s,r)
+   s.fragmentShader=s.fragmentShader.replace(/if\(along>\.72\)\{[^}]+\}/,'')
+  }
+  soft.customProgramCacheKey=()=>solid.customProgramCacheKey()+'-house-front-1'
  }
- soft.customProgramCacheKey=()=>solid.customProgramCacheKey()+(tree?'-tree-front-1':'-street-front-1')
  if(preview){
-  preview(pre);preview(new T.Mesh(body.geometry,soft));return
+  preview(pre);preview(new T.Mesh(body.geometry,soft))
+  if(!tree&&signs.children.length){
+   if(!signMaskMat){
+    signMaskMat=new T.MeshBasicMaterial({transparent:true,colorWrite:false,depthWrite:true,polygonOffset:true,polygonOffsetFactor:-2})
+    signMaskMat.forceSinglePass=true
+   }
+   const s0=signs.children[0],sm=s0.material.clone()
+   sm.transparent=true;sm.depthWrite=false
+   preview(new T.Mesh(s0.geometry,signMaskMat));preview(new T.Mesh(s0.geometry,sm))
+  }
+  return
  }
- page.add(pre);pre.updateWorldMatrix(true,false)
+ page.add(pre);pre.updateMatrix();pre.updateWorldMatrix(true,false);pre.matrixWorldAutoUpdate=false
  const plates=signs.children.map(sign=>{
   const old=sign.material,m=old.clone()
-  m.transparent=true;m.depthWrite=false;sign.renderOrder=5
+  m.transparent=true;m.depthWrite=false
   return {sign,old,m}
  })
+ let signPreGroup=null
+ if(!tree&&plates.length){
+  if(!signMaskMat){
+   signMaskMat=new T.MeshBasicMaterial({transparent:true,colorWrite:false,depthWrite:true,polygonOffset:true,polygonOffsetFactor:-2})
+   signMaskMat.forceSinglePass=true
+  }
+  signPreGroup=new T.Group();signPreGroup.name='招牌前景深度';signPreGroup.visible=false
+  for(const {sign} of plates){
+   const sp=new T.Mesh(sign.geometry,signMaskMat)
+   sp.position.copy(sign.position);sp.quaternion.copy(sign.quaternion);sp.scale.copy(sign.scale)
+   sp.raycast=()=>{};sp.castShadow=false;sp.receiveShadow=false;sp.renderOrder=3
+   signPreGroup.add(sp)
+  }
+  page.add(signPreGroup);signPreGroup.updateMatrix();signPreGroup.updateWorldMatrix(true,true);signPreGroup.matrixWorldAutoUpdate=false
+ }
  let last=0
  return fade=>{
   if(!last&&!fade)return
   last=fade
-  pre.visible=fade>0
-  body.renderOrder=fade?4:0
-  soft.opacity=1-spill*fade
-  body.material=fade?soft:solid
-  for(const {sign,old,m} of plates){sign.material=fade?m:old;m.opacity=1-fade}
+  const active=fade>.001
+  const opacity=Math.max(0,1-spill*fade)
+  const draw=active&&opacity>.005
+  pre.visible=draw
+  body.visible=!active||draw
+  body.renderOrder=draw?4:0
+  soft.opacity=opacity
+  body.material=active?soft:solid
+  if(signPreGroup)signPreGroup.visible=draw&&signs.visible
+  for(const {sign,old,m} of plates){
+   sign.visible=!active||draw
+   sign.material=active?m:old
+   sign.renderOrder=draw?5:0
+   m.opacity=tree?(1-fade):opacity
+  }
  }
 }
-const fadedKinds=new Set(['H6','H7','X4','X5','X6','A3','A4'])
+// Reusable whole-object translucent fade (with depth prepass) for building
+// attachments (stalls, chimes, bus boards, radio lab receiver, hutong shop).
+function attachFade(root){
+ const items=[],clones=new Map()
+ let last=1
+ function cloneMat(orig){
+  if(clones.has(orig))return clones.get(orig)
+  const soft=orig.clone()
+  soft.transparent=true;soft.depthWrite=false;soft.forceSinglePass=true
+  if(orig.onBeforeCompile){
+   const hook=orig.onBeforeCompile,key=orig.customProgramCacheKey?.()||''
+   if(key.startsWith('ways-')){
+    soft.onBeforeCompile=function(s,r){
+     hook.call(this,s,r)
+     s.fragmentShader=s.fragmentShader.replace(/if\(alongWay>\.54\)\{[^}]+\}/,'')
+    }
+    soft.customProgramCacheKey=()=>key+'-attach-front-1'
+   }else{
+    soft.onBeforeCompile=hook
+    if(orig.customProgramCacheKey)soft.customProgramCacheKey=orig.customProgramCacheKey
+   }
+  }
+  clones.set(orig,soft)
+  return soft
+ }
+ function build(){
+  if(items.length||!root)return
+  const found=[]
+  root.traverse(o=>{
+   if(!o.isMesh||!o.geometry||!o.material||Array.isArray(o.material))return
+   if(o.userData?.isFadePre||o.material.transparent)return
+   found.push(o)
+  })
+  for(const o of found){
+   const orig=o.material,soft=cloneMat(orig)
+   const mask=new T.MeshBasicMaterial({
+    transparent:true,side:orig.side,colorWrite:false,depthWrite:true,
+    polygonOffset:!!orig.polygonOffset,polygonOffsetFactor:orig.polygonOffsetFactor||0,
+    polygonOffsetUnits:orig.polygonOffsetUnits||0
+   })
+   mask.forceSinglePass=true
+   const pre=o.isInstancedMesh
+    ?new T.InstancedMesh(o.geometry,mask,o.instanceMatrix.count)
+    :new T.Mesh(o.geometry,mask)
+   if(o.isInstancedMesh){pre.instanceMatrix=o.instanceMatrix;pre.count=o.count}
+   pre.position.copy(o.position);pre.quaternion.copy(o.quaternion);pre.scale.copy(o.scale)
+   pre.matrixAutoUpdate=o.matrixAutoUpdate
+   if(!o.matrixAutoUpdate)pre.matrix.copy(o.matrix)
+   pre.raycast=()=>{};pre.castShadow=false;pre.receiveShadow=false;pre.visible=false
+   pre.renderOrder=3;pre.userData={isFadePre:true}
+   o.parent?.add(pre)
+   pre.updateMatrix();pre.updateWorldMatrix(true,false)
+   items.push({mesh:o,orig,soft,pre,origOrder:o.renderOrder||0})
+  }
+ }
+ return opacity=>{
+  const alpha=Math.max(0,Math.min(1,opacity))
+  if(last>=.999&&alpha>=.999)return
+  if(!items.length)build()
+  last=alpha
+  const active=alpha<.999,draw=active&&alpha>.005
+  if(active){
+   for(const [orig,soft] of clones){
+    if(orig.color&&soft.color)soft.color.copy(orig.color)
+    if(orig.emissive&&soft.emissive)soft.emissive.copy(orig.emissive)
+    if(orig.emissiveIntensity!==undefined)soft.emissiveIntensity=orig.emissiveIntensity
+    if(orig.roughness!==undefined)soft.roughness=orig.roughness
+    if(orig.metalness!==undefined)soft.metalness=orig.metalness
+    if(orig.shininess!==undefined)soft.shininess=orig.shininess
+    soft.opacity=alpha
+   }
+  }
+  for(const it of items){
+   const {mesh,orig,soft,pre,origOrder}=it
+   if(mesh.isInstancedMesh)pre.count=mesh.count
+   if(!mesh.matrixAutoUpdate){pre.matrix.copy(mesh.matrix);pre.matrixWorld.copy(mesh.matrixWorld)}
+   else{pre.position.copy(mesh.position);pre.quaternion.copy(mesh.quaternion);pre.scale.copy(mesh.scale)}
+   pre.visible=draw&&mesh.visible
+   mesh.material=active?soft:orig
+   mesh.renderOrder=draw?(orig.polygonOffset?5:4):origOrder
+  }
+ }
+}
+function ensureBuildingMask(entry){
+ const page=entry.page
+ if(!page)return null
+ if(page.userData.mask)return page.userData.mask
+ const g=page.children[0]?.geometry,p=g?.attributes?.position,ix=g?.index
+ if(!p?.array||!ix?.array)return null
+ const mask=buildOcclusionMask(p.array,ix.array,entry.building?.yaw?Math.PI:0)
+ page.userData.mask=mask
+ return mask
+}
+function targetHouseDrop(e,player,width){
+ if(!e.page||!e.root.visible||!e.building)return 0
+ let houseDrop=0
+ if(e.rise>.999&&!Bay.state.opening){
+  const viewScale=Bay.smooth(96,68,width)
+  if(viewScale>0){
+   const mask=ensureBuildingMask(e)
+   const occ=sampleOcclusion(mask,e.x,e.z,player)
+   houseDrop=HOUSE_SPILL*occ*viewScale
+  }
+ }
+ let lakeDrop=0
+ if((e.kind==='H4'||e.kind==='H3')&&Bay.Outing?.active==='lake'){
+  lakeDrop=Bay.smooth(123,94,width)
+ }
+ return Math.max(houseDrop,lakeDrop)
+}
+function buildingOcclusion(mask,bx,bz,player,width){
+ if(!mask||!player||Bay.state.opening)return 0
+ const viewScale=Bay.smooth(96,68,width||40)
+ return viewScale>0?HOUSE_SPILL*sampleOcclusion(mask,bx,bz,player)*viewScale:0
+}
 // Fade a foreground tree as one crown instead of punching a round opening
 // through the leaves. Sample its projected profile once, in the fixed camera
 // basis. The same cached profile works as the player moves or the lens zooms.
@@ -1051,33 +1427,38 @@ function softenTrees(player,eye,width){
 }
 // Compile from the very same hooks as the live cutaway. Keep the meshes
 // detached so the first use still decides when a sign or tree can fade.
-function previewFront(page,tree,visit){coverLayer(page,0,tree,visit)}
-function foreground(player,eye){
+function previewFront(page,tree,visit){coverLayer(page,tree?.565:1,tree,visit)}
+let lastFadeTime=-1,lastFadeX=NaN,lastFadeZ=NaN
+function foreground(player,eye,t){
  if(!Bay.View?.buildings)return
- const focus=common.bayFocus.value,width=Bay.View.w||40
+ const width=Bay.View.w||40
  softenTrees(player,eye,width)
+ const dt=lastFadeTime<0||t==null?0:Math.max(0,Math.min(.1,t-lastFadeTime))
+ const jumped=Number.isFinite(lastFadeX)&&Math.hypot(player.x-lastFadeX,player.z-lastFadeZ)>3.5
+ const snap=dt===0||jumped||!!Bay.settings?.reduced||!!Bay.state?.opening
+ if(t!=null)lastFadeTime=t
+ lastFadeX=player.x;lastFadeZ=player.z
  for(const e of Bay.View.buildings.values()){
-  if(!e.page||!e.root.visible||!e.building)continue
-  const b=e.building
-  const headland=e.kind==='H4'||e.kind==='H3'
-  if(!fadedKinds.has(e.kind)&&!headland)continue
-  let amount=0
-  if(e.rise>.999&&!Bay.state.opening&&width<89){
-   const [l,n,r,s]=b.aabb
-   const entry=Math.max(0,(l-focus.x)/eye.x,(n-focus.z)/eye.z)
-   const exit=Math.min((r-focus.x)/eye.x,(s-focus.z)/eye.z)
-   const overlap=Math.min((exit-entry)*.65,b.h-(player.altitude||0)*.65-entry*eye.y,exit*.6-.2)
-   const a=Math.min(1,Math.max(0,(overlap+1.45)/2.02))
-   amount=a*a*(3-2*a)*Math.min(1,(89-width)/29)
+  if(!e.page||!e.root.visible||!e.building){
+   if(e.alphaDrop){e.alphaDrop=0;e.opacity=1;e.page?.userData.cover?.(0)}
+   continue
   }
-  if(headland){
-   const h=Bay.Outing?.active==='lake'?Bay.smooth(123,94,width):0
-   const near=Bay.smooth(111,76,width)*Bay.smooth(6,-1,player.z)*Bay.smooth(26,44,player.x+(e.kind==='H4'?26:0))*(1-Bay.smooth(e.kind==='H4'?48:79,e.kind==='H4'?60:86,player.x))
-   amount=Math.max(amount,near,h)
-   if(e.kind==='H3'&&h===0&&player.z>1)amount=0
+  const target=targetHouseDrop(e,player,width)
+  let cur=e.alphaDrop||0
+  if(snap)cur=target
+  else{
+   const rate=target>cur?11.5:8.5
+   const step=(target-cur)*(1-Math.exp(-dt*rate))
+   if(target<cur&&target<.002){
+    const floor=Math.min(cur,dt*1.15)
+    cur=Math.max(0,cur+Math.min(step,-floor))
+   }else cur+=step
+   if(cur<.004&&target<.004)cur=0
+   else if(Math.abs(target-cur)<.001)cur=target
   }
-  if(amount>.001&&!e.page.userData.cover)e.page.userData.cover=coverLayer(e.page,headland?1:.68)
-  e.page.userData.cover?.(amount>.001?amount:0)
+  e.alphaDrop=cur;e.opacity=1-cur
+  if(cur>.001&&!e.page.userData.cover)e.page.userData.cover=coverLayer(e.page,1,false)
+  e.page.userData.cover?.(cur>.001?cur:0)
  }
 }
 
@@ -1275,7 +1656,7 @@ function wind(t,player,eye){
  common.bayTime.value=t;common.bayWind.value=Bay.settings.reduced?0:1;
  common.bayEye.value.copy(eye);common.bayFocus.value.set(player.x,1.74+(player.altitude||0)-.37*(player.sit||0),player.z)
  common.bayWidth.value=.895+.23*(player.ride||0)+.94*(player.cycle||0)+.115*(player.jump?1:0)
- foreground(player,eye)
+ foreground(player,eye,t)
 }
-Bay.Models={receive,installDrawGroups,isFixture,previewFront,metered,pipeline,ahead,primeBlock,stageBuffers,stageTexture,fetchBlock,install,instances,cull,wind,common,reveal,unpack,failed,loaded:catalog,make,raise,queue};
+Bay.Models={receive,installDrawGroups,isFixture,previewFront,buildOcclusionMask,maskFromObject,sampleOcclusion,buildingOcclusion,attachFade,metered,pipeline,ahead,primeBlock,stageBuffers,stageTexture,fetchBlock,install,instances,cull,wind,common,reveal,unpack,failed,loaded:catalog,make,raise,queue};
 })();

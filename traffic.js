@@ -188,7 +188,8 @@ function updatePlatforms(){
  enamelFace.emissiveIntensity=.02+.726*(Bay.Climate?.lamps||0)
  for(const {host,fixed,bay} of seats){
   const ready=!S.opening&&host.root.visible&&host.rise>.96&&!!host.page
-  fixed.visible=bay.visible=ready
+  bay.visible=ready
+  fixed.visible=ready&&!(host.building&&host.opacity<.85)
  }
 }
 
@@ -1597,6 +1598,7 @@ function junctions(dt){
    priority=node
    if(!j.owner||j.owner===node)break
    const c=j.owner.car,ahead=relative(c,j.owner.s)
+   if(ahead<-max(6,c.L+3.7)){j.owner=node;break}
    for(const e of reservation.events[c.index]||[]){
     if(e.until<reservation.tr.distance||e.forCar&&e.forCar!==h)continue
     const r=e.at-c.odometer

@@ -273,7 +273,7 @@ function init(v){
 function update(dt,p){
  if(!view||!p||S.paused||globalThis.document?.hidden)return
  const t=S.progress
- const near=home.root.visible&&home.page&&view.overview<.2&&hypot(p.x-home.x-x,p.z-home.z-z)<24
+ const near=home.root.visible&&home.page&&view.overview<.2&&!(home.opacity<.85)&&hypot(p.x-home.x-x,p.z-home.z-z)<24
  const y=near&&(!S.opening||t>.89)?underside(home.page.children[0]?.geometry):null
  chime.visible=Number.isFinite(y)
  const delta=Number.isFinite(dt)?min(.16,max(0,dt)):0

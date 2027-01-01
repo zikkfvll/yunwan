@@ -578,8 +578,8 @@ function updateReceiver(tr){
  const u=!tr?.head||O.reduced?10.5/count:Nav.clamp((tr.bandX[1]-tr.head.x)/(tr.bandX[1]-tr.bandX[0]))
  const cell=min(count-1,floor(u*count))
  sample.second=cell+1;sample.cycle=tr?.cycle||0;sample.passing=!!tr?.onBridge
- const v=Bay.View
- recorder.visible=!S.opening&&v.w<97&&v.buildings?.get('X1')?.active==='X1'
+ const v=Bay.View,x1=v.buildings?.get('X1')
+ recorder.visible=!S.opening&&v.w<97&&x1?.active==='X1'&&!(x1.opacity<.85)
  if(lastCell===cell&&experiment===dataset)return
  const moved=dataset!==experiment
  for(let j=0;j<2;j++)for(let i=0;i<count;i++){
@@ -767,10 +767,10 @@ function tendCounters(t){
  const near=!S.opening&&v.w<(lite?39:71),range=lite?17:27
  for(const {e,o} of wares){
   const dx=e.x-v.mid.x,dz=e.z-v.mid.z,body=e.page?.children[0]
-  // Remove fittings with their kiosk when its front plane is cut away.
-  // Keep the back side of the stall free of hard foreground silhouettes.
+  // Remove fittings with their kiosk when the stall fades in front of the
+  // traveller, keeping the back side free of hard floating silhouettes.
   const visible=!!(near&&dx*dx+dz*dz<range*range&&e.root.visible&&e.rise===1&&
-   e.active===e.kind&&body?.visible&&!body.material.transparent)
+   e.active===e.kind&&body?.visible&&!(e.opacity<.85)&&!body.material.transparent)
   o.visible=visible
   if(e.kind!=='H6'||!steam)continue
   steam.visible=visible&&!lite&&!O.reduced&&v.w<54

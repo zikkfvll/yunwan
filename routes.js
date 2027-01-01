@@ -839,34 +839,68 @@ function raw(start,end,mode,wide,street=false,via){
   return segment(t)
  }
  const onLine=(br,t)=>point(pt(...br.a),pt(...br.b),t)
+ const bridgeMerge=(br,t,c,dir,rem)=>{
+  const lead=min(rem*.6,max(.5,abs(c)*2.6))
+  return onLine(br,clamp(t+dir*lead/br.length))
+ }
  if(mode==='bike'&&shortSpan){
   append(onLine(a.bridge,a.t));append(onLine(b.bridge,b.t))
+ }else if(mode==='board'&&shortSpan){
+  const br=a.bridge,spanLen=abs(b.t-a.t)*br.length,dir=b.t>=a.t?1:-1
+  if(abs(a.c)<=.02&&abs(b.c)<=.02){
+   append(onLine(br,b.t))
+  }else if(spanLen>max(2,abs(a.c-b.c)*2.5)){
+   if(abs(a.c)>.02)append(bridgeMerge(br,a.t,a.c,dir,spanLen*.6))
+   if(abs(b.c)>.02)append(bridgeMerge(br,b.t,b.c,-dir,spanLen*.6))
+   else append(onLine(br,b.t))
+  }
  }else{
   const spans=links.slice(1).map((c,k)=>plan.ports.find(v=>v.fromCity===links[k]&&v.toCity===c||v.toCity===links[k]&&v.fromCity===c))
-  if(a&&a.bridge!==spans[0]&&mode==='bike'){
-   append(onLine(a.bridge,a.t));append(onLine(a.bridge,from===a.bridge.fromCity?0:1))
+  if(a&&a.bridge!==spans[0]&&mode!=='walk'){
+   const exitT=from===a.bridge.fromCity?0:1
+   if(mode==='bike'||abs(a.c)<=.02)append(onLine(a.bridge,a.t))
+   else{
+    const dir=exitT>a.t?1:-1,rem=abs(exitT-a.t)*a.bridge.length
+    if(rem>.3)append(bridgeMerge(a.bridge,a.t,a.c,dir,rem))
+   }
+   append(onLine(a.bridge,exitT))
   }
   for(const [k,v] of spans.entries()){
    if(!v)return null
    const f=links[k]===v.fromCity,sign=f?1:-1
    const pos=d=>onLine(v,(f?0:1)+sign*d/v.length)
    const startOn=a?.bridge===v&&k===0,endOn=b?.bridge===v&&k===spans.length-1
-   if(startOn)append(onLine(v,a.t))
-   else{
+   if(startOn){
+    if(mode==='bike'||abs(a.c)<=.02)append(onLine(v,a.t))
+    else{
+     const targetT=endOn?b.t:(f?1:0),dir=targetT>=a.t?1:-1,rem=abs(targetT-a.t)*v.length
+     if(rem>.3)append(bridgeMerge(v,a.t,a.c,dir,rem))
+    }
+   }else{
     const apron=pos(v.id==='hb'?-2.27:v.id==='bx'&&!f?-2:-2.19)
     if(dist(output.at(-1),pos(0))>3.2&&straight(apron,pos(0))&&!join(apron))return null
     if(!join(pos(0)))return null
    }
-   if(endOn)append(onLine(v,b.t))
-   else{
+   if(endOn){
+    if(mode==='bike'||abs(b.c)<=.02)append(onLine(v,b.t))
+    else{
+     const entryT=startOn?a.t:(f?0:1),dir=b.t>=entryT?1:-1,rem=abs(b.t-entryT)*v.length
+     if(rem>.3)append(bridgeMerge(v,b.t,b.c,-dir,rem))
+    }
+   }else{
     append(pos(v.length))
     const apron=pos(v.length+(v.id==='hb'?2.24:2.21))
     if((k<spans.length-1||dist(end,pos(v.length))>3.2)&&straight(pos(v.length),apron))append(apron)
    }
   }
-  if(b&&b.bridge!==spans.at(-1)&&mode==='bike'){
-   if(!join(onLine(b.bridge,to===b.bridge.fromCity?0:1)))return null
-   append(onLine(b.bridge,b.t))
+  if(b&&b.bridge!==spans.at(-1)&&mode!=='walk'){
+   const entryT=to===b.bridge.fromCity?0:1
+   if(!join(onLine(b.bridge,entryT)))return null
+   if(mode==='bike'||abs(b.c)<=.02)append(onLine(b.bridge,b.t))
+   else{
+    const dir=b.t>=entryT?1:-1,rem=abs(b.t-entryT)*b.bridge.length
+    if(rem>.3)append(bridgeMerge(b.bridge,b.t,b.c,-dir,rem))
+   }
   }
  }
  if(!join(end))return null
@@ -900,12 +934,13 @@ function curve(source,mode,reach=mode==='bike'?1.03:.62){
  }
  for(let i=0;i<source.length;i++){
   const b=source[i],a=source[i-1],c=source[i+1]
-  if(!a||!c||onBridge(b,.01)){line(b);continue}
+  const onDeck=onBridge(b,.01)
+  if(!a||!c||onDeck&&mode!=='board'){line(b);continue}
   const left=dist(a,b),right=dist(b,c)
   const turn=abs(wrap(heading(b,c)-heading(a,b)))
   const keepOut=atCrossing(b)
   const exit=i===1&&!campusDry(a.x,a.z,false)
-  const cut=min(left*.49,right*.49,exit?.18:keepOut?1.78:mode==='bike'?4.86:2.63)
+  const cut=min(left*.49,right*.49,onDeck?1.65:exit?.18:keepOut?1.78:mode==='bike'?4.86:2.63)
   let rounded=false
   if(turn>.024)for(let k of [1,.73,.45,.24]){
    const start=point(b,a,cut*k/left),end=point(b,c,cut*k/right)
@@ -913,6 +948,7 @@ function curve(source,mode,reach=mode==='bike'?1.03:.62){
    for(let j=0;j<=count;j++){
     const u=j/count,q=point(point(start,b,u),point(b,end,u),u)
     if(!valid(q.x,q.z)||j&&!(campusArea(q,q)?campusClear:straight)(arc[j-1],q))break
+    if(onDeck&&coastZone(q,.16))break
     arc.push(q)
    }
    if(arc.length!==count+1)continue
@@ -928,12 +964,67 @@ function curve(source,mode,reach=mode==='bike'?1.03:.62){
   while(lo<i&&q.d-track[lo].d>reach)lo++
   while(hi<last&&track[hi].d-q.d<reach)hi++
   q.a=heading(track[lo],track[hi])
-  if(span&&abs(span.c)<.015&&mode==='bike'){
+  if(span&&abs(span.c)<.015&&mode!=='walk'){
    const v=span.bridge,h=heading(pt(...v.a),pt(...v.b))
    q.a=cos(q.a-h)>0?h:wrap(h+PI)
   }
  }
  return track
+}
+// Explicit deck, wheel-track, and rail/end-post clearance check for a board
+// on or near any bridge (the 4 inter-city ports plus the local red bridge ty).
+// Does not add ty to map.ports or alter city transitions / music.
+const boardDecks=[...plan.ports,{id:'ty',a:[77,44.73],b:[77,52.83],width:3.56,length:8.1}].map(b=>({
+ b,x:b.a[0],z:b.a[1],ux:(b.b[0]-b.a[0])/b.length,uz:(b.b[1]-b.a[1])/b.length
+}))
+function boardDeckAt(q,pad=0){
+ const px=q.x,pz=q.z
+ for(let i=0;i<boardDecks.length;i++){
+  const {b,x,z,ux,uz}=boardDecks[i],dx=px-x,dz=pz-z
+  const t=dx*ux+dz*uz,c=dx*uz-dz*ux
+  if(t>=-pad&&t<=b.length+pad&&abs(c)<b.width*.5+pad)return {bridge:b,t:clamp(t/b.length),c,rawT:t}
+ }
+ return null
+}
+function bridgeBoardClear(q,a,mount=false){
+ const sa=sin(a),ca=cos(a)
+ for(let i=0;i<boardDecks.length;i++){
+  const {b,x,z,ux,uz}=boardDecks[i],dx=q.x-x,dz=q.z-z
+  const t=dx*ux+dz*uz,c=dx*uz-dz*ux,hw=b.width*.5
+  if(t<-1.05||t>b.length+1.05||abs(c)>hw+1.05)continue
+  if(t>=-.55&&t<=b.length+.55&&abs(c)<hw){
+   if(!straight(along(q,a,-.444,-.18),along(q,a,.444,-.18))||!straight(along(q,a,-.444,.18),along(q,a,.444,.18)))return false
+  }
+  const fz=sa*uz-ca*ux,fx=ca*uz+sa*ux
+  const tz=sa*ux+ca*uz,tx=ca*ux-sa*uz
+  const xMin=mount?-.99:-.76,xMax=mount?.79:.76,zMin=-.85,zMax=.88
+  const limit=hw-.22
+  if(abs(c)<hw&&t>=-.02&&t<=b.length+.02){
+   const cMin=c+min(fx*xMin,fx*xMax)+min(fz*zMin,fz*zMax)
+   const cMax=c+max(fx*xMin,fx*xMax)+max(fz*zMin,fz*zMax)
+   if(cMin<-limit||cMax>limit)return false
+  }else if(abs(c)<hw){
+   // Turning off/onto a bridge mouth: only corners that actually reach into the
+   // bridge span [-0.12, L+0.12] must clear the rail inner face.
+   for(const lz of [zMin,zMax])for(const lx of [xMin,xMax]){
+    const pu=t+tz*lz+tx*lx,pc=c+fz*lz+fx*lx
+    if(pu>=-.12&&pu<=b.length+.12&&abs(pc)>limit)return false
+   }
+  }
+  // Check actual board corners, wheels, and mount edge against bridge end posts
+  // (covers off-bridge turns and angled approaches within 1.05 m of either mouth).
+  if(t<=1.05||t>=b.length-1.05){
+   const uPost=t<=b.length*.5?0:b.length,cPost=hw-.078
+   const hitPost=(lz,lx)=>{
+    const pu=t+tz*lz+tx*lx,pc=c+fz*lz+fx*lx
+    return abs(pu-uPost)<.12&&(abs(pc-cPost)<.12||abs(pc+cPost)<.12)
+   }
+   for(const lz of [-.816,.816])for(const lx of [-.21,.21])if(hitPost(lz,lx))return false
+   for(const lz of [-.444,.444])for(const lx of [-.18,.18])if(hitPost(lz,lx))return false
+   if(mount&&(hitPost(-.44,-.97)||hitPost(.44,-.97)))return false
+  }
+ }
+ return true
 }
 // A radius of .842 has already been inset in the survey mask. Check
 // the two small wheel disc extensions and the dismount side separately.
@@ -944,7 +1035,8 @@ function corridor(q,mode,mount=false,side=q.side||1){
   // Automatic lines already know both ends of the manoeuvre. Keep the
   // board on the pavement, clear of the dog, the shop fronts and rails.
   // Axles on the live rig are at ±.222 m, shown at 2x here.
-  if(onBridge(q)||coastZone(q,.16)||hypot(q.x-plan.animal.H01[0],q.z-plan.animal.H01[1])<1.84||!straight(along(q,a,-.444),along(q,a,.444)))return false
+  if(coastZone(q,.16)||hypot(q.x-plan.animal.H01[0],q.z-plan.animal.H01[1])<1.84||!straight(along(q,a,-.444),along(q,a,.444)))return false
+  if(!bridgeBoardClear(q,a,mount))return false
   return !mount||straight(along(q,a,-.41,-.5),along(q,a,.44,-.5))
  }
  const u=sin(a),v=cos(a)
@@ -1210,7 +1302,7 @@ function planTrip(start,end,mode){
      // Grid corners differ by at most a cell depending on which end
      // seeded the search. A second approach can provide room to park.
      if(!tryLine(.36,false)&&!tryLine(.74,false)&&!tryLine(.36,true))tryLine(0,true)
-    }else if(!tryLine(.22,false))tryLine(.47,false)
+    }else if(!tryLine(.22,false)&&!tryLine(.47,false))tryLine(.22,true)
    }
    if(best&&!best.unsafe)return best
   }
@@ -1325,6 +1417,19 @@ function planTrip(start,end,mode){
     const q=along(rear,c.a,0,-Math.sign(side)*j*.35)
     if(!kerb(rear,q)||!campusClear(q,end))continue
     if(consider([first,rear,q,last]))return best
+   }
+  }
+ }
+ if(best&&best.unsafe&&mode==='board'&&best.nodes.length>=2){
+  // Where the departure grid cell hugs a wall (e.g. a doorway beside a
+  // planter), step to the open side within the normal 0.85 m mount kerb.
+  const n=best.nodes,s=n[0],h=heading(s,n[1])
+  for(const side of [.56,-.56,.76,-.76]){
+   const dock=along(s,h,.19,side)
+   if(dist(s,dock)>.83||!straight(s,dock)||coastZone(dock,.16))continue
+   for(let skip=1;skip<min(n.length,4);skip++){
+    const next=n[skip]
+    if(straight(dock,next)&&consider([s,dock,...n.slice(skip)]))return best
    }
   }
  }
@@ -1485,7 +1590,6 @@ function passVehicle(tr,pinch){
 // at the point where the visitor happened to tap.
 function rejoin(start,end,mode){
  const bike=mode==='bike',sourceSpan=onBridge(start)
- if(!bike&&N.city(start)!==N.city(end))return null
  const from={x:start.x,z:start.z,a:start.angle,d:0}
  if(!corridor(from,mode))return null
  const lead=[from],turn=cos(heading(from,end)-from.a)
@@ -1567,17 +1671,17 @@ function rejoin(start,end,mode){
   }
   lead.length=1
  }
- if(joined||sourceSpan||!bike||turn>=0||!path)return joined
- // The front tyre may have entered the bridge before the rider's hips.
- // Use its landing only if the wheel is already following the centreline.
- const front=onBridge(along(from,from.a,1.18))
- if(front&&abs(front.c)<.06){
+ if(joined||sourceSpan||turn>=0||!path)return joined
+ // The front wheel may have entered the bridge before the rider's hips.
+ // Use its landing only if the wheel is already aligned with the bridge.
+ const front=onBridge(along(from,from.a,bike?1.18:.45))
+ if(front&&abs(front.c)<(bike?.06:.25)){
   const {a,b}=front.bridge
-  if(abs(sin(heading(pt(...a),pt(...b))-from.a))<.04)return connect(path,front)
+  if(abs(sin(heading(pt(...a),pt(...b))-from.a))<(bike?.04:.12))return connect(path,front)
  }
  // A narrow lane can open just beyond the braking zone. Try one more
  // tangent within the next half-wheelbase, never beyond a blocked tyre.
- if(turn<-.85&&start.speed>4){
+ if(bike&&turn<-.85&&start.speed>4){
   const d=min(dist(from,end)*.36,5.95,start.speed*start.speed/80+2.8)
   if(coast(d)>=d-1e-6)return connect()
  }
@@ -1586,24 +1690,52 @@ function rejoin(start,end,mode){
   if(!path||path.track.length<2)return null
   if(path.unsafe&&!bike)path=boardLanding(path)||path
   let line=path.track
-  // A U-turn on a narrow bridge would put the front tyre through the
+  // A U-turn on a narrow bridge would put the front wheel through the
   // rail. Continue to the landing and turn there, in either direction.
   if(span&&cos(path.track[0].a-from.a)<0){
    const b=span.bridge,a=pt(...b.a),z=pt(...b.b)
-   const way=cos(heading(a,z)-from.a)>0?z:a
-   // Leave a complete wheelbase beyond the posts. Reverse this checked
-   // centreline once, keeping the original route home after the bridge.
-   const landing=along(way,from.a,2.2),count=ceil(dist(from,landing)/.16)
-   for(let k=1;k<=count;k++){
-    const q=point(from,landing,k/count);q.a=from.a
-    if(!add(lead,q))break
+   const h=heading(a,z),fwd=cos(h-from.a)>0
+   const way=fwd?z:a,axis=fwd?h:wrap(h+PI)
+   // Leave a complete wheelbase beyond the posts. Align onto the bridge
+   // axis rather than drifting diagonally on from.a, then reverse on the landing.
+   const remain=max(0,(way.x-from.x)*sin(axis)+(way.z-from.z)*cos(axis))+2.2
+   const landing=along(way,axis,2.2)
+   if(abs(wrap(from.a-axis))<.02&&abs(span.c)<.05){
+    const count=ceil(dist(from,landing)/.16)
+    for(let k=1;k<=count;k++){
+     const q=point(from,landing,k/count);q.a=axis
+     if(!add(lead,q))break
+    }
+   }else{
+    const blend=min(remain,max(1.8,abs(span.c)*3.5+abs(wrap(from.a-axis))*2.8))
+    const merge=along(way,axis,2.2-(remain-blend))
+    const u=along(from,from.a,blend*.42),v=along(merge,axis,-blend*.36)
+    const n1=max(4,ceil(blend/.13))
+    let aligned=true
+    for(let k=1;k<=n1;k++){
+     const t=k/n1,mid=point(u,v,t)
+     const left=point(point(from,u,t),mid,t),right=point(mid,point(v,merge,t),t)
+     const q=point(left,right,t);q.a=k===n1?axis:heading(left,right)
+     if(abs(wrap(q.a-lead.at(-1).a))>.42||!add(lead,q)){aligned=false;break}
+    }
+    if(aligned){
+     const base=lead.at(-1),n2=ceil(dist(base,landing)/.16)
+     for(let k=1;k<=n2;k++){
+      const q=point(base,landing,k/n2);q.a=axis
+      if(!add(lead,q))break
+     }
+    }
    }
    const tip=lead.at(-1)
    if(tip.d<dist(from,way)+1.2)return null
-   // If only the front wheel was on the bridge, blend the turn out
-   // onto the bank; otherwise the route already contains that bend.
+   // If only the front wheel was on the bridge, or the rider entered off-axis,
+   // re-plan the return from the landing so the return track stays on the centreline.
    if(!sourceSpan)line=curve([tip,...path.nodes],mode)
-   else{
+   else if(abs(wrap(from.a-axis))>=.02||abs(span.c)>=.05){
+    const ret=journey(tip,end,mode)
+    if(!ret||ret.unsafe||ret.track.length<2)return null
+    line=ret.track
+   }else{
     const back=[]
     for(let k=lead.length-1;k>=0;k--){
      const q=lead[k]
@@ -1711,5 +1843,5 @@ function rejoin(start,end,mode){
  }
 }
 
-Bay.Trips={rejoin,campusClear,campusDry,localCrossing,plan:journey,direct,campusLanding,campusArea,along,corridor,heading}
+Bay.Trips={rejoin,campusClear,campusDry,localCrossing,plan:journey,direct,campusLanding,campusArea,along,corridor,heading,boardDeckAt,boardDeckClear:bridgeBoardClear}
 })()
